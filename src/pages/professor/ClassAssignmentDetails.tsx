@@ -5,7 +5,6 @@ import {
   readEditableProblem,
   type AssignmentView,
 } from "./professorAssignments";
-import { ClassAssignmentSubmissions } from "./ClassAssignmentSubmissions";
 
 const dateFormatter = new Intl.DateTimeFormat("ko-KR", {
   dateStyle: "medium",
@@ -100,19 +99,6 @@ export function ClassAssignmentDetails({
                 label="재제출"
                 value={problem.resubmission ? "허용" : "허용 안 함"}
               />
-              <Fact
-                label="화면 이탈 기록"
-                value={problem.trackLeave ? "사용" : "사용 안 함"}
-              />
-              <Fact label="문제 상태" value={assignment.status} />
-              {problem.status === "초안" ? (
-                <Fact label="공개 설정" value="초안 저장됨" />
-              ) : problem.publishAt ? (
-                <Fact
-                  label="설정된 공개 일시"
-                  value={formatDate(problem.publishAt)}
-                />
-              ) : null}
             </dl>
           </Card>
           <Card
@@ -167,12 +153,6 @@ export function ClassAssignmentDetails({
               <EmptyState title="등록된 테스트케이스가 없어요" />
             )}
           </Card>
-          {assignment.status !== "예약" && (
-            <ClassAssignmentSubmissions
-              key={assignment.editKey}
-              assignment={assignment}
-            />
-          )}
         </>
       ) : (
         <Card>
