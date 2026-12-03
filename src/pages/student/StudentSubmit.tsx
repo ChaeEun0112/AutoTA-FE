@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowRight, ChevronRight, Clock, History } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Badge,
   Banner,
@@ -21,6 +21,7 @@ import { getProblem, listMySubmissions } from "../../api/problems";
 import { getMySubmission, submitCode } from "../../api/submissions";
 import type { ProblemDetailData, SubmissionSummary } from "../../api/types";
 import { useLoad } from "../../api/useLoad";
+import { useStudentCourseData } from "./courseData";
 import {
   formatDateTime,
   isClosed,
@@ -73,14 +74,46 @@ const clearDraft = (problemId: number) => {
   }
 };
 
-/** 주소의 ?problem=문제ID 로 문제를 불러온다 */
+/** 주소의 ?problem=문제ID 로 문제를 불러온다. 문제가 정해지지 않았으면 마감 전 문제로 보낸다 */
 export function StudentSubmit() {
   const [params] = useSearchParams();
+  if (params.get("problem") === null) return <PickProblem />;
   const id = Number(params.get("problem"));
   if (!Number.isInteger(id) || id <= 0)
     return <LoadFailed description="목록에서 문제를 다시 선택해 주세요." />;
   // key: 문제가 바뀌면 편집기·탭 상태를 새로 시작한다
   return <SubmitLoader key={id} id={id} />;
+}
+
+/** 사이드바의 "코드 제출"처럼 문제 없이 들어오면, 마감 전 첫 문제의 제출 화면으로 보낸다 */
+function PickProblem() {
+  const navigate = useNavigate();
+  const { data, error } = useStudentCourseData();
+  if (error) return <LoadFailed description={errorMessage(error)} />;
+  if (!data)
+    return (
+      <div className="grid gap-5" aria-busy>
+        <Skeleton width="40%" height={48} />
+        <Skeleton height={520} />
+      </div>
+    );
+  const target = data.problems.find((p) => !p.closed);
+  if (!target)
+    return (
+      <EmptyState
+        title="제출할 수 있는 문제가 없어요"
+        description="마감 전인 문제가 생기면 여기에서 제출할 수 있어요."
+        action={
+          <Button
+            variant="secondary"
+            onClick={() => navigate("/student/problems")}
+          >
+            문제 목록으로
+          </Button>
+        }
+      />
+    );
+  return <Navigate to={`/student/submit?problem=${target.id}`} replace />;
 }
 
 function LoadFailed({ description }: { description: string }) {
