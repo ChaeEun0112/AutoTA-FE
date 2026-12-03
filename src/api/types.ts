@@ -116,7 +116,7 @@ export interface SubmissionDetailData {
 export interface SubmitData {
   id: number;
   problemId: number;
-  status: "PENDING";
+  status: SubmissionApiStatus;
   submittedAt: string;
 }
 
