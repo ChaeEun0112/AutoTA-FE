@@ -174,7 +174,7 @@ export function StudentJoin() {
                   width: "22%",
                   render: (r) => (
                     <span className="text-sm text-fg-secondary">
-                      {r.professorName} 교수
+                      {r.professorName}
                     </span>
                   ),
                 },

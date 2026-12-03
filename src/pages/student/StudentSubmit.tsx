@@ -136,9 +136,10 @@ function LoadFailed({ description }: { description: string }) {
 
 function SubmitLoader({ id }: { id: number }) {
   const { data, error } = useLoad(async () => {
+    // 제출 목록을 못 불러와도(서버에 제출 API가 배포되기 전 등) 문제 화면은 열어 준다
     const [problem, history] = await Promise.all([
       getProblem(id),
-      listMySubmissions(id),
+      listMySubmissions(id).catch((): SubmissionSummary[] => []),
     ]);
     // 마지막으로 낸 코드는 제출 상세에만 들어 있어서 따로 불러온다. 못 불러와도 화면은 연다
     let lastCode: string | null = null;
