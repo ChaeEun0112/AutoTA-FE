@@ -201,23 +201,23 @@ import { Button, Card, ScoreDisplay } from "../components";
 
 ### 교수
 
-교수 화면과 API 연동은 은아님이 PR #10(화면), PR #18(API 연동)에서 진행 중이며, 아직 머지 전입니다. 서버에는 아래 API가 `develop`에 있습니다.
+교수 화면과 API 연동은 은아님이 PR #10(화면), PR #18(API 연동)에서 진행 중이며, PR은 아직 머지 전입니다. 서버에는 아래 API가 `develop`에 있고, dev 서버로 연동을 확인했습니다.
 
-| 기능             | API                                                   | 서버(`develop`) | FE 연동(PR #18)     |
-| ---------------- | ----------------------------------------------------- | --------------- | ------------------- |
-| 내 수업 목록     | `GET /courses/me`                                     | 있음            | 코드 작성 (머지 전) |
-| 수업 생성        | `POST /professor/courses`                             | 있음            | 코드 작성 (머지 전) |
-| 수업의 과제 목록 | `GET /courses/{courseId}/assignments`                 | 있음            | 코드 작성 (머지 전) |
-| 과제 생성        | `POST /professor/courses/{courseId}/assignments`      | 있음            | 코드 작성 (머지 전) |
-| 문제 등록        | `POST /professor/assignments/{assignmentId}/problems` | 있음            | 코드 작성 (머지 전) |
-| 문제 상세 조회   | `GET /professor/problems/{problemId}`                 | 있음            | 코드 작성 (머지 전) |
+| 기능             | API                                                   | 서버(`develop`) | FE 연동(PR #18)                        |
+| ---------------- | ----------------------------------------------------- | --------------- | -------------------------------------- |
+| 내 수업 목록     | `GET /courses/me`                                     | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
+| 수업 생성        | `POST /professor/courses`                             | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
+| 수업의 과제 목록 | `GET /courses/{courseId}/assignments`                 | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
+| 과제 생성        | `POST /professor/courses/{courseId}/assignments`      | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
+| 문제 등록        | `POST /professor/assignments/{assignmentId}/problems` | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
+| 문제 상세 조회   | `GET /professor/problems/{problemId}`                 | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
 
 - 서버에 없는 교수 기능(예: 채점 검토, 점수·평가)은 API가 생길 때까지 임시 데이터로 동작합니다.
 - PR #18이 머지되면 `/professor` 임시 화면이 실제 교수 화면으로 바뀌고, 교수 사이드바의 로그아웃·프로필도 로그인 정보로 연결됩니다.
 
 ### 관리자
 
-관리자 화면과 API 연동은 은아님이 PR #11(화면), PR #19(API 연동)에서 진행 중이며, 아직 머지 전입니다.
+관리자 화면과 API 연동은 은아님이 PR #11(화면), PR #19(API 연동)에서 진행 중이며, PR은 아직 머지 전입니다.
 
 | 기능             | API                         | 서버                                     | FE 연동(PR #19)     |
 | ---------------- | --------------------------- | ---------------------------------------- | ------------------- |
