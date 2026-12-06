@@ -11,10 +11,7 @@ import { ASSIGNMENT_SORT_OPTIONS, getAssignmentStatus, readProfessorAssignments,
 import { usePagination } from "./usePagination";
 import { readProfessorClasses, saveProfessorClasses, type ClassInfo } from "./professorClassData";
 
-const TERMS = [
-  { value: "2026년 2학기", label: "2026년 2학기" },
-  { value: "2026년 겨울학기", label: "2026년 겨울학기" },
-];
+const SEMESTER_PATTERN = /^\d{4}-[1-9]$/;
 const STATUS_TONE = { 공개: "success", 예약: "info", 종료: "neutral" } as const satisfies Record<AssignmentState, "success" | "info" | "neutral">;
 
 const randomPart = (length: number) => Math.random().toString(36).slice(2, 2 + length).toUpperCase();
@@ -32,7 +29,8 @@ export function ProfessorClasses() {
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState("");
   const [newNameError, setNewNameError] = useState("");
-  const [newTerm, setNewTerm] = useState(TERMS[0].value);
+  const [newTerm, setNewTerm] = useState("");
+  const [newTermError, setNewTermError] = useState("");
   const current = classes[selected];
   const [allAssignments] = useState(readProfessorAssignments);
   const now = useAssignmentClock(allAssignments);
@@ -51,11 +49,16 @@ export function ProfessorClasses() {
     setClasses(nextClasses);
     return true;
   };
-  const closeNew = () => { setShowNew(false); setNewName(""); setNewNameError(""); setNewTerm(TERMS[0].value); };
+  const closeNew = () => { setShowNew(false); setNewName(""); setNewNameError(""); setNewTerm(""); setNewTermError(""); };
   const createClass = () => {
     const title = newName.trim();
     if (!title) { setNewNameError("수업명을 입력해주세요"); return; }
-    const next: ClassInfo = { id: `local-${classes.length}`, title, term: newTerm, count: 0, code: `CL-${randomPart(4)}-${randomPart(2)}`, open: true };
+    const term = newTerm.trim();
+    if (!SEMESTER_PATTERN.test(term)) {
+      setNewTermError("학기를 YYYY-N 형식으로 입력해주세요. N은 1부터 9까지예요.");
+      return;
+    }
+    const next: ClassInfo = { id: `local-${classes.length}`, title, term, count: 0, code: `CL-${randomPart(4)}-${randomPart(2)}`, open: true };
     if (!updateClasses([...classes, next])) return;
     closeNew();
     toast("success", "새 수업을 만들었어요.");
@@ -152,7 +155,7 @@ export function ProfessorClasses() {
       >
         <form className="grid gap-5" onSubmit={(e) => { e.preventDefault(); createClass(); }}>
           <FormField label="수업명" placeholder="예: 자료구조" autoFocus value={newName} error={newNameError} onChange={(e) => { setNewName(e.target.value); setNewNameError(""); }} />
-          <Select label="학기" value={newTerm} onChange={setNewTerm} options={TERMS} />
+          <FormField label="학기" placeholder="2026-2" value={newTerm} error={newTermError} onChange={(e) => { setNewTerm(e.target.value); setNewTermError(""); }} />
         </form>
       </Modal>
     </ProfessorLayout>
