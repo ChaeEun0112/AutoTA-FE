@@ -4,16 +4,19 @@ import "@fontsource/noto-sans-kr/700.css";
 import "@fontsource/jetbrains-mono/400.css";
 import "./styles/tailwind.css";
 import { createRoot } from "react-dom/client";
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-  useNavigate,
-} from "react-router-dom";
-import { Button, ToastProvider } from "./components";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { ToastProvider } from "./components";
+import { AdminHome } from "./pages/admin/AdminHome";
+import { ROUTES } from "./routes";
 import { AdminLogin, ContactAdmin, ForgotPassword, Login } from "./pages/auth";
 import { ComponentGallery } from "./pages/ComponentGallery";
+import {
+  ProblemEditor,
+  ProfessorClasses,
+  ProfessorGuide,
+  ProfessorHome,
+  ProfessorProblems,
+} from "./pages/professor";
 import {
   StudentGuide,
   StudentHome,
@@ -27,24 +30,6 @@ import {
 } from "./pages/student";
 import { Showcase } from "./Showcase";
 import { RequireAuth } from "./auth/RequireAuth";
-
-/** 교수·관리자 화면이 만들어지기 전까지 쓰는 임시 화면. 실제 화면이 만들어지면 해당 라우트의 element만 교체한다. */
-function Placeholder({ title }: { title: string }) {
-  const navigate = useNavigate();
-  return (
-    <div className="grid min-h-screen place-items-center bg-bg px-4">
-      <div className="grid justify-items-center gap-3 text-center">
-        <h1 className="m-0 text-[32px] leading-10 font-medium">{title}</h1>
-        <p className="m-0 mb-4 text-base leading-6 text-fg-secondary">
-          화면을 준비 중이에요. (로그인 이동 확인용 임시 화면)
-        </p>
-        <Button variant="secondary" onClick={() => navigate("/login")}>
-          로그인으로 돌아가기
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
@@ -72,15 +57,17 @@ createRoot(document.getElementById("root")!).render(
           </Route>
         </Route>
 
-        {/* TODO: 실제 화면 구현 후 교체 (교수·관리자: 박은아) */}
+        {/* 교수: 각 화면이 ProfessorLayout(사이드바·상단바)을 직접 감싼다 */}
         <Route element={<RequireAuth role="PROFESSOR" />}>
-          <Route path="/professor" element={<Placeholder title="교수 화면" />} />
+          <Route path="/professor" element={<ProfessorHome />} />
+          <Route path="/professor/classes" element={<ProfessorClasses />} />
+          <Route path="/professor/problems" element={<ProfessorProblems />} />
+          <Route path="/professor/problems/new" element={<ProblemEditor />} />
+          <Route path="/professor/guide" element={<ProfessorGuide />} />
         </Route>
+
         <Route element={<RequireAuth role="ADMIN" />}>
-          <Route
-            path="/admin"
-            element={<Placeholder title="시스템 관리자 화면" />}
-          />
+          <Route path={ROUTES.admin} element={<AdminHome />} />
         </Route>
 
         <Route path="/components" element={<ComponentGallery />} />
