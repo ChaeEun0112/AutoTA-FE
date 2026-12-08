@@ -116,9 +116,13 @@ export function CodeEditor({
             if (blockExternalPaste)
               inner.current.drag = selected(e.currentTarget);
           }}
-          onDrop={(e) =>
-            guard(e, e.dataTransfer.getData("text"), inner.current.drag)
-          }
+          onDrop={(e) => {
+            guard(e, e.dataTransfer.getData("text"), inner.current.drag);
+            inner.current.drag = ""; // 놓은 뒤에는 기억을 지운다
+          }}
+          onDragEnd={() => {
+            inner.current.drag = ""; // 취소하거나 밖에 놓은 경우도 지운다
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Tab") return;
             e.preventDefault();
