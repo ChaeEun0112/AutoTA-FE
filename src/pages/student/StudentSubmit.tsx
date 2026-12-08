@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, Clock, History } from "lucide-react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -17,6 +17,7 @@ import {
   useToast,
 } from "../../components";
 import { errorMessage } from "../../api/client";
+import { getUser } from "../../auth/storage";
 import { getProblem, listMySubmissions } from "../../api/problems";
 import { getMySubmission, submitCode } from "../../api/submissions";
 import type { ProblemDetailData, SubmissionSummary } from "../../api/types";
@@ -50,25 +51,36 @@ const body = "m-0 text-[15px] leading-7 text-fg-secondary";
 
 const TEMPLATE = "# 여기에 코드를 작성하세요\n";
 
-/** 임시 저장은 서버 API가 없어서 이 브라우저에만 저장한다 */
-const draftKey = (problemId: number) => `autota.draft.${problemId}`;
-const readDraft = (problemId: number) => {
+/**
+ * 임시 저장은 서버 API가 없어서 이 브라우저에만 저장한다.
+ * 같은 PC를 여러 학생이 쓸 수 있어서 키에 사용자 ID와 문제 ID를 함께 넣는다.
+ * (예전에 문제 ID만 쓰던 키는 다른 학생의 코드일 수 있어 읽지 않는다)
+ */
+const draftKey = (userId: number, problemId: number) =>
+  `autota.draft.${userId}.${problemId}`;
+const readDraft = (userId: number | null, problemId: number) => {
+  if (userId === null) return null;
   try {
-    return localStorage.getItem(draftKey(problemId));
+    return localStorage.getItem(draftKey(userId, problemId));
   } catch {
     return null;
   }
 };
-const writeDraft = (problemId: number, code: string) => {
+/** 저장했으면 true */
+const writeDraft = (userId: number | null, problemId: number, code: string) => {
+  if (userId === null) return false;
   try {
-    localStorage.setItem(draftKey(problemId), code);
+    localStorage.setItem(draftKey(userId, problemId), code);
+    return true;
   } catch {
     /* 저장이 막힌 브라우저에서는 건너뛴다 */
+    return false;
   }
 };
-const clearDraft = (problemId: number) => {
+const clearDraft = (userId: number | null, problemId: number) => {
+  if (userId === null) return;
   try {
-    localStorage.removeItem(draftKey(problemId));
+    localStorage.removeItem(draftKey(userId, problemId));
   } catch {
     /* noop */
   }
@@ -135,15 +147,17 @@ function LoadFailed({ description }: { description: string }) {
 }
 
 function SubmitLoader({ id }: { id: number }) {
-  const { data, error } = useLoad(async () => {
-    // 제출 목록을 못 불러와도(서버에 제출 API가 배포되기 전 등) 문제 화면은 열어 준다
+  const [attempt, setAttempt] = useState(0);
+  const { data, error, loading } = useLoad(async () => {
+    // 제출 목록을 못 불러와도(서버에 제출 API가 배포되기 전 등) 문제 화면은 열어 준다.
+    // 이때 history는 빈 배열이 아니라 null이다. 제출 0건과 조회 실패를 구분하기 위해서다
     const [problem, history] = await Promise.all([
       getProblem(id),
-      listMySubmissions(id).catch((): SubmissionSummary[] => []),
+      listMySubmissions(id).catch((): SubmissionSummary[] | null => null),
     ]);
     // 마지막으로 낸 코드는 제출 상세에만 들어 있어서 따로 불러온다. 못 불러와도 화면은 연다
     let lastCode: string | null = null;
-    if (history[0]) {
+    if (history && history[0]) {
       try {
         lastCode = (await getMySubmission(history[0].id)).code;
       } catch {
@@ -151,7 +165,7 @@ function SubmitLoader({ id }: { id: number }) {
       }
     }
     return { problem, history, lastCode };
-  }, [id]);
+  }, [id, attempt]);
 
   if (error) return <LoadFailed description={errorMessage(error)} />;
   if (!data)
@@ -167,6 +181,8 @@ function SubmitLoader({ id }: { id: number }) {
       problem={data.problem}
       history={data.history}
       lastCode={data.lastCode}
+      retrying={loading}
+      onRetry={() => setAttempt((n) => n + 1)}
     />
   );
 }
@@ -175,10 +191,15 @@ function SubmitView({
   problem,
   history,
   lastCode,
+  retrying,
+  onRetry,
 }: {
   problem: ProblemDetailData;
-  history: SubmissionSummary[];
+  /** null이면 제출 이력을 불러오지 못한 것이다 (제출 0건이면 빈 배열) */
+  history: SubmissionSummary[] | null;
   lastCode: string | null;
+  retrying: boolean;
+  onRetry: () => void;
 }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -187,8 +208,13 @@ function SubmitView({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  const userId = getUser()?.id ?? null;
+  /** 이력 조회에 실패하면 이미 제출했는지 알 수 없다 */
+  const historyFailed = history === null;
+  const list = history ?? [];
+
   // history는 최신순이라 첫 항목이 가장 최근 제출이다
-  const latest = history[0];
+  const latest = list[0];
   const status = latest ? toUiStatus(latest.status) : "NONE";
   const closed = isClosed(problem.dueAt);
   const pending = status === "QUEUED" || status === "RUNNING";
@@ -197,20 +223,35 @@ function SubmitView({
    * 마감 전이고, 아직 안 냈거나 재제출이 되는 문제면 코드를 수정·제출할 수 있다.
    * 재제출이 막힌 문제도 직전 제출이 FAILED(채점 시스템 실패)면 다시 낼 수 있다.
    */
-  const editable =
-    !closed && (!latest || problem.resubmitAllowed || failed);
+  const editable = !closed && (!latest || problem.resubmitAllowed || failed);
   /** 이미 낸 적이 있는데 다시 내는 경우 */
   const isResubmit = editable && !!latest;
+  /** 이력을 확인하지 못했으면 제출 가능 여부를 알 수 없어서 제출 버튼을 막는다 */
+  const canSubmit = editable && !historyFailed;
 
-  const [code, setCode] = useState(() =>
-    editable ? (readDraft(problem.id) ?? lastCode ?? TEMPLATE) : (lastCode ?? "# 제출한 코드가 없어요\n"),
-  );
+  const initialCode = () =>
+    editable
+      ? (readDraft(userId, problem.id) ?? lastCode ?? TEMPLATE)
+      : (lastCode ?? "# 제출한 코드가 없어요\n");
+  const [code, setCode] = useState(initialCode);
+  // 이력을 다시 불러와 상태가 확인되면, 아직 수정하지 않았을 때만 편집기를 그 상태에 맞춰 바꾼다
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!touched.current) setCode(initialCode());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [history, lastCode]);
 
   /** 제목 옆 상태 배지 (채점 실패는 아래 안내로 알린다) */
   const badgeStatus = status === "NONE" || status === "FAILED" ? null : status;
 
   /** 제출 상태에 따라 맨 위에 보이는 안내 */
   const banner = (() => {
+    if (historyFailed && !closed)
+      return {
+        type: "warning" as const,
+        title: "제출 이력을 불러오지 못했어요",
+        text: "이미 제출했는지 확인할 수 없어서 제출 버튼을 잠시 막았어요. 이력을 다시 불러온 뒤 제출해 주세요. 코드는 계속 작성하고 임시 저장할 수 있어요.",
+      };
     if (status === "QUEUED")
       return {
         type: "info" as const,
@@ -231,9 +272,11 @@ function SubmitView({
       return {
         type: "warning" as const,
         title: "마감된 문제",
-        text: !latest
-          ? "제출 기간이 끝나 더 이상 제출할 수 없어요."
-          : "제출 기간이 끝났어요. 제출한 코드는 확인만 할 수 있어요.",
+        text: historyFailed
+          ? "제출 기간이 끝나 더 이상 제출할 수 없어요. 제출 이력은 불러오지 못했어요."
+          : !latest
+            ? "제출 기간이 끝나 더 이상 제출할 수 없어요."
+            : "제출 기간이 끝났어요. 제출한 코드는 확인만 할 수 있어요.",
       };
     if (failed)
       return {
@@ -260,12 +303,17 @@ function SubmitView({
 
   const save = () => {
     // 임시 저장 API는 없어서 이 브라우저에만 저장한다
-    writeDraft(problem.id, code);
+    if (!writeDraft(userId, problem.id, code))
+      return toast(
+        "error",
+        "임시 저장하지 못했어요. 브라우저 저장 설정을 확인해 주세요.",
+      );
     setSaved(true);
     toast("success", "임시 저장했어요. 이 브라우저에만 저장돼요.");
   };
 
   const openConfirm = () => {
+    if (!canSubmit) return;
     if (!code.trim()) return toast("error", "코드를 입력해 주세요.");
     setConfirmOpen(true);
   };
@@ -274,7 +322,7 @@ function SubmitView({
     setSubmitting(true);
     try {
       const res = await submitCode(problem.id, code);
-      clearDraft(problem.id);
+      clearDraft(userId, problem.id);
       setConfirmOpen(false);
       toast("success", "코드를 제출했어요. 채점이 시작됩니다.");
       // 방금 낸 제출의 결과 화면에서 채점이 끝날 때까지 자동으로 새로고침한다
@@ -339,7 +387,12 @@ function SubmitView({
           <Button variant="secondary" onClick={save} disabled={!editable}>
             임시 저장
           </Button>
-          <Button onClick={openConfirm} disabled={!editable}>
+          {historyFailed && (
+            <Button variant="secondary" onClick={onRetry} disabled={retrying}>
+              이력 다시 불러오기
+            </Button>
+          )}
+          <Button onClick={openConfirm} disabled={!canSubmit}>
             {isResubmit ? "다시 제출" : "코드 제출"}
             <ArrowRight size={20} strokeWidth={1.75} />
           </Button>
@@ -388,7 +441,9 @@ function SubmitView({
 
               <section>
                 <h3 className={heading}>출력 형식</h3>
-                <p className={`${body} ${problem.testcases.length ? "mb-5" : ""}`}>
+                <p
+                  className={`${body} ${problem.testcases.length ? "mb-5" : ""}`}
+                >
                   <Rich text={problem.outputFormat} />
                 </p>
                 <div className="grid gap-4">
@@ -404,8 +459,14 @@ function SubmitView({
 
               <MetaStats
                 items={[
-                  { label: "시간 제한", value: `${problem.timeLimitMs / 1000}초` },
-                  { label: "메모리 제한", value: `${problem.memoryLimitMb} MB` },
+                  {
+                    label: "시간 제한",
+                    value: `${problem.timeLimitMs / 1000}초`,
+                  },
+                  {
+                    label: "메모리 제한",
+                    value: `${problem.memoryLimitMb} MB`,
+                  },
                   {
                     label: "테스트케이스",
                     value: `${problem.totalTestcaseCount}개`,
@@ -413,14 +474,28 @@ function SubmitView({
                 ]}
               />
             </div>
-          ) : history.length === 0 ? (
+          ) : historyFailed ? (
+            <EmptyState
+              title="제출 이력을 불러오지 못했어요"
+              description="잠시 뒤 다시 불러와 주세요."
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={onRetry}
+                  disabled={retrying}
+                >
+                  다시 불러오기
+                </Button>
+              }
+            />
+          ) : list.length === 0 ? (
             <EmptyState
               title="아직 제출한 기록이 없어요"
               description="코드를 제출하면 여기에 결과가 쌓여요."
             />
           ) : (
             <div className="pt-4">
-              {history.map((h, i) => (
+              {list.map((h, i) => (
                 <button
                   key={h.id}
                   type="button"
@@ -429,7 +504,7 @@ function SubmitView({
                 >
                   <div className={h.isLatest ? "" : "text-fg-secondary"}>
                     {/* 가장 오래된 제출이 #1 */}
-                    <strong className="text-base">#{history.length - i}</strong>
+                    <strong className="text-base">#{list.length - i}</strong>
                     <span className="ml-3 text-[15px]">
                       {submissionLabel(h)}
                     </span>
@@ -441,7 +516,9 @@ function SubmitView({
                     {h.status === "DONE" || h.status === "FAILED" ? (
                       h.isLatest && <Badge tone="info">최종 반영</Badge>
                     ) : (
-                      <SubmissionStatusBadge status={toUiStatus(h.status) as "QUEUED" | "RUNNING"} />
+                      <SubmissionStatusBadge
+                        status={toUiStatus(h.status) as "QUEUED" | "RUNNING"}
+                      />
                     )}
                   </div>
                 </button>
@@ -455,6 +532,7 @@ function SubmitView({
           value={code}
           readOnly={!editable}
           onChange={(v) => {
+            touched.current = true;
             setCode(v);
             setSaved(false);
           }}
