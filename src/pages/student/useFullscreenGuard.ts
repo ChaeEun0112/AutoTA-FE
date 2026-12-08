@@ -30,6 +30,8 @@ export function useFullscreenGuard(
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [records, setRecords] = useState<AwayRecord[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  /** 브라우저가 전체 화면 진입을 거절했는지 (다시 시도하면 지워진다) */
+  const [enterFailed, setEnterFailed] = useState(false);
   /** 학생이 전체 화면으로 풀기를 시작했는지 (처음 들어가기 전의 해제는 기록하지 않는다) */
   const active = useRef(false);
   /** 우리 쪽 버튼으로 직접 나간 경우는 이탈로 세지 않는다 */
@@ -69,7 +71,10 @@ export function useFullscreenGuard(
     const onFullscreen = () => {
       const on = document.fullscreenElement !== null;
       setIsFullscreen(on);
-      if (on) return close("fullscreen");
+      if (on) {
+        setEnterFailed(false);
+        return close("fullscreen");
+      }
       if (!active.current) return;
       if (selfExit.current) {
         selfExit.current = false;
@@ -115,11 +120,13 @@ export function useFullscreenGuard(
 
   const enter = useCallback(async () => {
     if (!supported) return;
+    setEnterFailed(false);
     try {
       active.current = true;
       await document.documentElement.requestFullscreen();
     } catch {
       active.current = false; // 브라우저가 거절한 경우
+      setEnterFailed(true);
     }
   }, [supported]);
 
@@ -129,17 +136,36 @@ export function useFullscreenGuard(
     await document.exitFullscreen().catch(() => {});
   }, []);
 
+  /**
+   * 학생에게 보여 주는 합계. 이벤트별 기록(records)은 그대로 두고,
+   * 시간이 겹치는 기록(예: 탭을 바꾸다 전체 화면까지 풀린 경우)은 한 번의 이탈로 합친다.
+   * 누적 시간도 겹치는 구간은 한 번만 센다.
+   */
   const summary = useMemo(() => {
-    const totalMs = records.reduce(
-      (sum, r) => sum + ((r.returnedAt ?? now) - r.leftAt),
-      0,
-    );
-    return { count: records.length, totalMs };
+    const spans = records
+      .map((r) => ({ start: r.leftAt, end: r.returnedAt ?? now }))
+      .sort((a, b) => a.start - b.start);
+    let count = 0;
+    let totalMs = 0;
+    let curEnd = -Infinity;
+    for (const { start, end } of spans) {
+      if (start > curEnd) {
+        count += 1;
+        totalMs += end - start;
+        curEnd = end;
+      } else if (end > curEnd) {
+        totalMs += end - curEnd;
+        curEnd = end;
+      }
+    }
+    return { count, totalMs };
   }, [records, now]);
 
   return {
     supported,
     isFullscreen,
+    /** 전체 화면 진입을 브라우저가 거절한 상태 */
+    enterFailed,
     /** 전체 화면으로 풀기를 시작했는데 지금은 풀려 있는 상태 */
     fullscreenLost:
       records.some((r) => r.kind === "fullscreen" && r.returnedAt === undefined),

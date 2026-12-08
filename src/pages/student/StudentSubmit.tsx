@@ -259,6 +259,20 @@ function SubmitView({
         {banner.text}
       </Banner>
 
+      {/* 전체 화면 진입 실패 안내 */}
+      {guard.enterFailed && !guard.isFullscreen && (
+        <Banner type="warning" title="전체 화면으로 들어가지 못했어요">
+          <span className="grid justify-items-start gap-3">
+            <span>
+              브라우저가 전체 화면을 허용하지 않았어요. 잠시 후 다시 시도해 주세요.
+            </span>
+            <Button variant="secondary" onClick={guard.enter}>
+              다시 시도
+            </Button>
+          </span>
+        </Banner>
+      )}
+
       {/* 전체 화면 해제 안내: 점수에는 반영되지 않고 교수에게 참고용으로만 보인다 */}
       {guard.fullscreenLost && (
         <Banner type="warning" title="전체 화면이 해제되었어요">
