@@ -328,6 +328,10 @@ function SubmitView({
         <CodeEditor
           value={code}
           readOnly={!editable}
+          blockExternalPaste
+          onPasteBlocked={() =>
+            toast("error", "다른 곳에서 복사한 글은 붙여넣을 수 없어요. 편집기 안에서 복사한 글은 붙여넣을 수 있어요.")
+          }
           onChange={(v) => {
             setCode(v);
             setSaved(false);
