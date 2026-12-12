@@ -15,12 +15,14 @@ import { Button, ToastProvider } from "./components";
 import { AdminLogin, ContactAdmin, ForgotPassword, Login } from "./pages/auth";
 import { ComponentGallery } from "./pages/ComponentGallery";
 import {
+  GradingReview,
   ProblemEditor,
   ProfessorClasses,
   ProfessorGuide,
   ProfessorHome,
   ProfessorProblems,
 } from "./pages/professor";
+import { ROUTES } from "./routes";
 import {
   StudentGuide,
   StudentHome,
@@ -81,6 +83,7 @@ createRoot(document.getElementById("root")!).render(
         <Route path="/professor/classes" element={<ProfessorClasses />} />
         <Route path="/professor/problems" element={<ProfessorProblems />} />
         <Route path="/professor/problems/new" element={<ProblemEditor />} />
+        <Route path={ROUTES.professorReview} element={<GradingReview />} />
         <Route path="/professor/guide" element={<ProfessorGuide />} />
 
         {/* TODO: 실제 화면 구현 후 교체 (관리자: 박은아) */}

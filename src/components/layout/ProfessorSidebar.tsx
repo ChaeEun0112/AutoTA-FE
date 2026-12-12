@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
-import { BookOpen, Home, Users } from "lucide-react";
+import { BookOpen, Flag, Home, Users } from "lucide-react";
+import { ROUTES } from "../../routes";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Sidebar, type MenuItem } from "./Sidebar";
 import { SidebarHelpCard } from "./SidebarHelpCard";
@@ -11,6 +12,7 @@ const MENU: MenuItem[] = [
   { path: "/professor", label: "홈", icon: <Home {...ICON} /> },
   { path: "/professor/classes", label: "수업 관리", icon: <Users {...ICON} /> },
   { path: "/professor/problems", label: "문제 관리", icon: <BookOpen {...ICON} /> },
+  { path: ROUTES.professorReview, label: "채점 검토", icon: <Flag {...ICON} /> },
 ];
 
 export interface ProfessorLayoutProps {
