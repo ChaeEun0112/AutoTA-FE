@@ -9,4 +9,20 @@ export const FEATURES = {
   review: false,
   /** 공지·알림 (API 없음) */
   notices: false,
+  /**
+   * 이탈 기록 전송 (POST /problems/{id}/away-events, PROC-08, v1.9 예정·서버 미구현).
+   * 서버에 구현되어 dev에 배포되면 true로 바꾼다.
+   */
+  awayReport: false,
+} as const;
+
+/**
+ * 과제의 응시 제한 설정(전체화면 필수, 붙여넣기 차단, 과정 기록 수집)을 서버가 아직 내려주지 않을 때
+ * (서버 #52 배포 전) 쓰는 값. 서버가 값을 내려주면(true·false 모두) 항상 서버 값을 쓰고 이 값은 쓰지 않는다.
+ * 서버가 배포되면 이 객체와 사용하는 곳을 지워도 된다.
+ */
+export const EXAM_RULES_WHEN_UNSET = {
+  fullscreenRequired: true,
+  pasteBlocked: true,
+  activityLogged: false,
 } as const;

@@ -24,11 +24,15 @@ import {
 } from "../../components";
 import { errorMessage } from "../../api/client";
 import { getUser } from "../../auth/storage";
+import { reportAway, type AwayType } from "../../api/away";
+import { listCourseAssignments } from "../../api/courses";
 import { getProblem, listMySubmissions } from "../../api/problems";
 import { getMySubmission, submitCode } from "../../api/submissions";
 import type { ProblemDetailData, SubmissionSummary } from "../../api/types";
 import { useLoad } from "../../api/useLoad";
+import { FEATURES } from "../../features";
 import { useStudentCourseData } from "./courseData";
+import { resolveExamRules, type ExamRules } from "./examRules";
 import {
   formatDateTime,
   isClosed,
@@ -171,7 +175,15 @@ function SubmitLoader({ id }: { id: number }) {
         lastCode = null;
       }
     }
-    return { problem, history, lastCode };
+    // 과제의 응시 제한 설정(전체화면 필수·붙여넣기 차단·과정 기록)은 과제 목록에 있다.
+    // 못 불러오거나 서버가 아직 값을 주지 않으면 기본값(EXAM_RULES_WHEN_UNSET)을 쓴다
+    const assignments = await listCourseAssignments(problem.courseId).catch(
+      () => null,
+    );
+    const rules = resolveExamRules(
+      assignments?.find((a) => a.id === problem.assignmentId),
+    );
+    return { problem, history, lastCode, rules };
   }, [id, attempt]);
 
   if (error) return <LoadFailed description={errorMessage(error)} />;
@@ -188,6 +200,7 @@ function SubmitLoader({ id }: { id: number }) {
       problem={data.problem}
       history={data.history}
       lastCode={data.lastCode}
+      rules={data.rules}
       retrying={loading}
       onRetry={() => setAttempt((n) => n + 1)}
     />
@@ -198,6 +211,7 @@ function SubmitView({
   problem,
   history,
   lastCode,
+  rules,
   retrying,
   onRetry,
 }: {
@@ -205,6 +219,8 @@ function SubmitView({
   /** null이면 제출 이력을 불러오지 못한 것이다 (제출 0건이면 빈 배열) */
   history: SubmissionSummary[] | null;
   lastCode: string | null;
+  /** 교수가 이 과제에 정한 응시 제한 설정 */
+  rules: ExamRules;
   retrying: boolean;
   onRetry: () => void;
 }) {
@@ -235,6 +251,8 @@ function SubmitView({
   const blockProblemCopy = (e: { preventDefault: () => void }) => {
     e.preventDefault();
   };
+  /** 붙여넣기 차단이 켜진 과제에서, 제출할 수 있는 동안만 막는다 */
+  const blockCopy = editable && rules.pasteBlocked;
   /** 이미 낸 적이 있는데 다시 내는 경우 */
   const isResubmit = editable && !!latest;
   /** 이력을 확인하지 못했으면 제출 가능 여부를 알 수 없어서 제출 버튼을 막는다 */
@@ -255,15 +273,27 @@ function SubmitView({
   /** 제목 옆 상태 배지 (채점 실패는 아래 안내로 알린다) */
   const badgeStatus = status === "NONE" || status === "FAILED" ? null : status;
 
-  /** 전체 화면 풀이와 이탈 기록 (교수 참고용, 점수 미반영) */
-  const guard = useFullscreenGuard(editable, (r) =>
-    toast(
-      "info",
-      `화면을 벗어났다가 돌아왔어요 (${formatAway((r.returnedAt ?? r.leftAt) - r.leftAt)}).\n이탈 기록이 남아요.`,
-    ),
+  /** 전체화면 필수이거나 과정 기록을 수집하는 과제에서만 이탈을 감지·기록한다 */
+  const watching = rules.fullscreenRequired || rules.activityLogged;
+  /** 이탈·복귀를 서버에 알린다. 서버 API가 배포되기 전에는 보내지 않는다 (features.ts) */
+  const sendAway = (type: AwayType) => {
+    if (FEATURES.awayReport && watching) void reportAway(problem.id, type);
+  };
+  const guard = useFullscreenGuard(
+    editable && watching,
+    (r) =>
+      toast(
+        "info",
+        `화면을 벗어났다가 돌아왔어요 (${formatAway((r.returnedAt ?? r.leftAt) - r.leftAt)}).\n이탈 기록이 남아요.`,
+      ),
+    sendAway,
   );
-  /** 전체 화면을 지원하는 브라우저에서는 전체 화면이 아니면 코드를 입력할 수 없다 */
-  const locked = guard.supported && editable && !guard.isFullscreen;
+  /** 전체화면 필수 과제는 전체 화면이 아니면 코드를 입력할 수 없다 (지원하는 브라우저에서) */
+  const locked =
+    rules.fullscreenRequired &&
+    guard.supported &&
+    editable &&
+    !guard.isFullscreen;
 
   /** 제출 상태에 따라 맨 위에 보이는 안내 */
   const banner = (() => {
@@ -405,7 +435,10 @@ function SubmitView({
               {formatDateTime(problem.dueAt)}
             </strong>
           </div>
-          {guard.supported && editable && !guard.isFullscreen && (
+          {rules.fullscreenRequired &&
+            guard.supported &&
+            editable &&
+            !guard.isFullscreen && (
             <Button variant="secondary" onClick={guard.enter}>
               <Maximize2 size={20} strokeWidth={1.75} aria-hidden />
               전체 화면으로 풀기
@@ -468,11 +501,11 @@ function SubmitView({
       <div className="grid grid-cols-[5fr_7fr] items-start gap-[22px]">
         {/* 문제 영역: 문제 설명과 예제 입출력을 복사하지 못하게 한다 (제출할 수 있는 동안) */}
         <div
-          className={`relative ${editable ? "select-none" : ""}`}
-          onCopy={editable ? blockProblemCopy : undefined}
-          onCut={editable ? blockProblemCopy : undefined}
-          onContextMenu={editable ? blockProblemCopy : undefined}
-          onDragStart={editable ? blockProblemCopy : undefined}
+          className={`relative ${blockCopy ? "select-none" : ""}`}
+          onCopy={blockCopy ? blockProblemCopy : undefined}
+          onCut={blockCopy ? blockProblemCopy : undefined}
+          onContextMenu={blockCopy ? blockProblemCopy : undefined}
+          onDragStart={blockCopy ? blockProblemCopy : undefined}
         >
         {/* 문제 / 제출 현황 */}
         <Card>
@@ -608,7 +641,7 @@ function SubmitView({
         <CodeEditor
           value={code}
           readOnly={!editable || locked}
-          blockExternalPaste
+          blockExternalPaste={rules.pasteBlocked}
           onPasteBlocked={() =>
             toast("error", "다른 곳에서 복사한 글은 붙여넣을 수 없어요. 편집기 안에서 복사한 글은 붙여넣을 수 있어요.")
           }
@@ -633,7 +666,7 @@ function SubmitView({
                     : "수정됨"}
               </span>
               <span className="flex items-center gap-4">
-                {editable && (
+                {editable && watching && (
                   <span>
                     이탈 {guard.count}회 · {formatAway(guard.totalMs)}
                   </span>

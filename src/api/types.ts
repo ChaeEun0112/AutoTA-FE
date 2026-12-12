@@ -158,6 +158,12 @@ export interface AssignmentItem {
   id: number;
   title: string;
   dueAt: string;
+  /** 전체화면 필수. 서버(#52) 배포 전에는 내려오지 않을 수 있다 */
+  fullscreenRequired?: boolean;
+  /** 붙여넣기 차단. 서버(#52) 배포 전에는 내려오지 않을 수 있다 */
+  pasteBlocked?: boolean;
+  /** 과정 기록 수집(이탈 기록 저장). 서버(#52) 배포 전에는 내려오지 않을 수 있다 */
+  activityLogged?: boolean;
   /** 교수만 값, 학생은 null */
   studentCount: number | null;
   problems: AssignmentProblem[];
