@@ -113,6 +113,25 @@ export interface SubmissionDetailData {
   flagged: boolean;
 }
 
+/** 과정 기록(PROC-04). 과정 기록 수집을 켠 과제의 제출에 함께 보낸다. 서버가 여덟 값을 모두 요구한다 */
+export interface SubmitActivity {
+  /** 문제 화면을 연 시각 (ISO-8601) */
+  openedAt: string;
+  /** 입력이 있었던 시간 합 (ms) */
+  activeMs: number;
+  /** 타이핑으로 넣은 글자 수 */
+  insertedChars: number;
+  deletedChars: number;
+  /** 한 번의 입력으로 들어온 최대 글자 수 */
+  maxInsertChars: number;
+  /** 붙여넣기·끌어다 놓기 시도 횟수 (막힌 것 포함) */
+  pasteAttempts: number;
+  /** 붙여넣기로 실제 들어간 글자 수 */
+  pastedChars: number;
+  /** 제출하는 코드의 글자 수 */
+  finalCodeLength: number;
+}
+
 export interface SubmitData {
   id: number;
   problemId: number;

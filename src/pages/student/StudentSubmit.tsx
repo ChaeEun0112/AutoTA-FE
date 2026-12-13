@@ -39,6 +39,7 @@ import {
   submissionLabel,
   toUiStatus,
 } from "./format";
+import { useActivityTracker } from "./useActivityTracker";
 import { formatAway, useFullscreenGuard } from "./useFullscreenGuard";
 
 /** 문장 안에 끼워 넣는 작은 코드 표시 */
@@ -230,6 +231,7 @@ function SubmitView({
   const [saved, setSaved] = useState(true);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const tracker = useActivityTracker();
 
   const userId = getUser()?.id ?? null;
   /** 이력 조회에 실패하면 이미 제출했는지 알 수 없다 */
@@ -372,7 +374,9 @@ function SubmitView({
   const submit = async () => {
     setSubmitting(true);
     try {
-      const res = await submitCode(problem.id, code);
+      // 과정 기록 수집이 켜진 과제에서만 입력 지표를 함께 보낸다 (없어도 제출은 받는다)
+      const activity = rules.activityLogged ? tracker.snapshot(code) : undefined;
+      const res = await submitCode(problem.id, code, activity);
       clearDraft(userId, problem.id);
       setConfirmOpen(false);
       toast("success", "코드를 제출했어요. 채점이 시작됩니다.");
@@ -645,8 +649,12 @@ function SubmitView({
           onPasteBlocked={() =>
             toast("error", "다른 곳에서 복사한 글은 붙여넣을 수 없어요. 편집기 안에서 복사한 글은 붙여넣을 수 있어요.")
           }
+          onPasteAttempt={
+            editable && rules.activityLogged ? tracker.onPasteAttempt : undefined
+          }
           onChange={(v) => {
             touched.current = true;
+            if (editable && rules.activityLogged) tracker.onEdit(code, v);
             setCode(v);
             setSaved(false);
           }}
