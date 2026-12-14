@@ -318,7 +318,11 @@ export function ReviewStudentPanels({
                 { label: "자동 채점 결과", value: submission.result ?? "—" },
               ]}
             />
-            <div className="max-h-96 min-w-0 overflow-auto">
+            <div
+              className="max-h-96 min-w-0 overflow-auto [&_.font-mono]:text-[15px]
+                [&>div>div:first-child]:px-4 [&>div>div:first-child]:py-2
+                [&_.bg-code-chip]:px-2.5 [&_.bg-code-chip]:py-1.5"
+            >
               <CodeEditor
                 value={submission.code}
                 language={submission.language ?? "언어 미확인"}
@@ -350,7 +354,7 @@ export function ReviewStudentPanels({
         )}
       </Card>
 
-      <Card title="제출 활동">
+      <Card title="제출 활동" className="[&_strong]:text-base">
         <MetaStats
           items={[
             {
