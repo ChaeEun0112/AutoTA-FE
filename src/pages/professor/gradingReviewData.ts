@@ -5,8 +5,6 @@ export type ReviewLoad<T> =
 
 export type ReviewStatus = "PENDING" | "HELD" | "CONFIRMED";
 
-export type SuspicionCode = "NO_LOG" | "BULK_INSERT" | "LOW_EDIT" | "TOO_FAST" | "AWAY";
-
 export type ReviewStudent = {
   id: number;
   name: string;
@@ -14,7 +12,7 @@ export type ReviewStudent = {
   latestSubmissionId: number | null;
   autoScore: number | null;
   reviewStatus: ReviewStatus | null;
-  suspicionCodes: SuspicionCode[];
+  suspicionCodes: string[];
   tamperSuspected: boolean | null;
 };
 
@@ -42,7 +40,7 @@ type ReviewActivity = {
 export type ReviewProcess = {
   activityLogged: boolean;
   activity: ReviewActivity | null;
-  suspicionLabels: { code: SuspicionCode; detail: string }[];
+  suspicionLabels: { code: string; detail: string }[];
   tamperSuspected: boolean | null;
 };
 
