@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { errorMessage } from "../../api/client";
+import {
+  fetchProfessorSubmissionActivity,
+  fetchProfessorSubmissions,
+} from "../../api/professorSubmissionsApi";
+import type { ReviewLoad, ReviewStudent, ReviewStudentDetails } from "./gradingReviewData";
+
+export function useGradingReviewProcess(problemId: number | undefined) {
+  const [roster, setRoster] = useState<{ problemId: number; result: ReviewLoad<ReviewStudent[]> }>();
+  const [selection, setSelection] = useState<{ problemId: number; studentId: number }>();
+  const [process, setProcess] = useState<{
+    problemId: number;
+    studentId: number;
+    submissionId: number;
+    result: NonNullable<ReviewStudentDetails["process"]>;
+  }>();
+  const students: ReviewLoad<ReviewStudent[]> | undefined = problemId === undefined
+    ? undefined
+    : roster?.problemId === problemId ? roster.result : { status: "loading" };
+  const student = selection?.problemId === problemId && students?.status === "ready"
+    ? students.data.find(({ id }) => id === selection?.studentId)
+    : undefined;
+  const studentId = student?.id;
+  const submissionId = student?.latestSubmissionId;
+
+  useEffect(() => {
+    if (problemId === undefined) return;
+    const controller = new AbortController();
+    void fetchProfessorSubmissions(problemId, controller.signal)
+      .then((items) => {
+        if (controller.signal.aborted) return;
+        const data: ReviewStudent[] = items.map(({ studentId, studentName, studentNo, submission }) => ({
+          id: studentId,
+          name: studentName,
+          studentNo,
+          latestSubmissionId: submission?.submissionId ?? null,
+          autoScore: submission?.autoScore ?? null,
+          reviewStatus: null,
+          suspicionCodes: submission?.suspicionLabels.map(({ code }) => code) ?? [],
+          tamperSuspected: submission?.tamperSuspected ?? null,
+        }));
+        setRoster({ problemId, result: { status: "ready", data } });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = errorMessage(error, "제출 검토 목록을 불러오지 못했어요.");
+        setRoster({ problemId, result: { status: "error", message } });
+      });
+    return () => controller.abort();
+  }, [problemId]);
+
+  useEffect(() => {
+    if (problemId === undefined || studentId === undefined || submissionId == null) return;
+    const controller = new AbortController();
+    const selected = { problemId, studentId, submissionId };
+    void fetchProfessorSubmissionActivity(submissionId, controller.signal)
+      .then((activity) => {
+        if (controller.signal.aborted) return;
+        if (activity && (activity.problemId !== problemId || activity.studentId !== studentId)) {
+          throw new Error("선택한 학생의 제출 과정 기록을 확인할 수 없어요.");
+        }
+        const data = activity && { submissionId, data: activity };
+        setProcess({ ...selected, result: { status: "ready", data } });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = errorMessage(error, "제출 과정 기록을 불러오지 못했어요.");
+        setProcess({ ...selected, result: { status: "error", message } });
+      });
+    return () => controller.abort();
+  }, [problemId, studentId, submissionId]);
+
+  const studentDetails: Partial<Record<number, ReviewStudentDetails>> = {};
+  if (studentId !== undefined && submissionId != null) {
+    const matches = process?.problemId === problemId &&
+      process?.studentId === studentId && process.submissionId === submissionId;
+    studentDetails[studentId] = { process: matches ? process.result : { status: "loading" } };
+  }
+
+  return {
+    students,
+    studentDetails,
+    onSelectStudent: (id: number) => {
+      if (problemId === undefined || id === studentId) return;
+      setProcess(undefined);
+      setSelection({ problemId, studentId: id });
+    },
+  };
+}
