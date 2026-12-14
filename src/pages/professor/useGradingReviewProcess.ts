@@ -19,11 +19,8 @@ export function useGradingReviewProcess(problemId: number | undefined) {
           id: studentId,
           name: studentName,
           studentNo,
-          latestSubmissionId: submission?.submissionId ?? null,
-          autoScore: submission?.autoScore ?? null,
+          latestSubmission: submission,
           reviewStatus: null,
-          suspicionCodes: submission?.suspicionLabels.map(({ code }) => code) ?? [],
-          tamperSuspected: submission?.tamperSuspected ?? null,
         }));
         setRoster({ problemId, result: { status: "ready", data } });
       })
