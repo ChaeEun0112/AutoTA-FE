@@ -5,7 +5,6 @@ import {
   Banner,
   Button,
   Card,
-  CodeEditor,
   ConfirmModal,
   ErrorMessage,
   FormField,
@@ -22,6 +21,7 @@ import type {
   ReviewStudentDetails,
   SuspicionCode,
 } from "./gradingReviewData";
+import { ReadOnlyCodeEditor } from "./ReadOnlyCodeEditor";
 
 const STATUS: Record<ReviewStatus, { label: string; tone: Tone }> = {
   PENDING: { label: "검토 대기", tone: "neutral" },
@@ -318,22 +318,7 @@ export function ReviewStudentPanels({
                 { label: "자동 채점 결과", value: submission.result ?? "—" },
               ]}
             />
-            <div
-              className="max-h-96 min-w-0 overflow-auto [&_.font-mono]:text-[15px]
-                [&>div>div:first-child]:px-4 [&>div>div:first-child]:py-2
-                [&_.bg-code-chip]:px-2.5 [&_.bg-code-chip]:py-1.5"
-            >
-              <CodeEditor
-                value={submission.code}
-                language={submission.language ?? "언어 미확인"}
-                highlightLanguage={/^python(?:$|[\s_.-]|\d)/i.test(submission.language?.trim() ?? "")
-                  ? "python"
-                  : undefined}
-                filename=""
-                minLines={1}
-                readOnly
-              />
-            </div>
+            <ReadOnlyCodeEditor value={submission.code} language={submission.language} />
             <h3 className="m-0 text-base font-bold text-fg">테스트케이스 결과</h3>
             {submission.testcases.length > 0 ? (
               <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
