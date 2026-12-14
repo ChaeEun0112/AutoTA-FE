@@ -22,7 +22,6 @@ type ReviewProblem = {
   timeLimitMs: number;
   memoryLimitMb: number;
   points?: number | null;
-  dueAt?: string;
   testcases: ReviewTestcase[];
 };
 
@@ -73,7 +72,7 @@ export function ProfessorTestcases({
 type ReviewViewProps = {
   filters?: ReactNode;
   requestError?: ReactNode;
-  problem?: ReviewProblem;
+  problem?: ReviewProblem & { dueAt?: string };
   problemTitle?: string;
   problemStatus?: ReactNode;
   emptyTitle?: string;
