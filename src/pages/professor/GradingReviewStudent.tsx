@@ -376,7 +376,6 @@ export function ReviewStudentPanels({
           )}
           {!process?.suspicionLabels.length && process?.tamperSuspected !== true && (
             <SectionMessage
-              state={latestId == null ? undefined : details?.process}
               empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."}
             />
           )}

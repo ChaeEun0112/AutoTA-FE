@@ -16,31 +16,6 @@ export type ProfessorSubmissionSummary = {
   } | null;
 };
 
-export type ProfessorSubmissionActivity = {
-  submissionId: number;
-  problemId: number;
-  studentId: number;
-  activityLogged: boolean;
-  activity: {
-    openedAt: string;
-    activeMs: number;
-    insertedChars: number;
-    deletedChars: number;
-    maxInsertChars: number;
-    pasteAttempts: number;
-    pastedChars: number;
-    finalCodeLength: number;
-  } | null;
-  suspicionLabels: SubmissionSuspicionLabel[];
-  tamperSuspected: boolean | null;
-};
-
-type ProfessorAwaySummary = {
-  studentId: number;
-  awayMs: number;
-  openAwayCount: number;
-};
-
 export async function fetchProfessorSubmissions(problemId: number, signal: AbortSignal) {
   const items = await request<ProfessorSubmissionSummary[]>(
     "/professor/problems/" + problemId + "/submissions",
@@ -48,35 +23,4 @@ export async function fetchProfessorSubmissions(problemId: number, signal: Abort
   );
   if (!Array.isArray(items)) throw new Error("제출 검토 목록을 불러오지 못했어요.");
   return items;
-}
-
-export async function fetchProfessorSubmissionActivity(submissionId: number, signal: AbortSignal) {
-  const activity = await request<ProfessorSubmissionActivity | null>(
-    "/professor/submissions/" + submissionId + "/activity",
-    { signal },
-  );
-  if (activity !== null &&
-      (activity?.submissionId !== submissionId || !Array.isArray(activity.suspicionLabels))) {
-    throw new Error("제출 과정 기록을 불러오지 못했어요.");
-  }
-  return activity;
-}
-
-export async function fetchProfessorAwaySummary(
-  problemId: number,
-  studentId: number,
-  signal: AbortSignal,
-) {
-  const query = new URLSearchParams({ studentId: String(studentId) });
-  const items = await request<ProfessorAwaySummary[]>(
-    `/professor/problems/${problemId}/away-events?${query}`,
-    { signal },
-  );
-  const invalidResponse = "선택한 학생의 화면 이탈 기록을 불러오지 못했어요.";
-  if (!Array.isArray(items)) throw new Error(invalidResponse);
-  if (items.length === 0) return null;
-
-  const summary = items.find((item) => item?.studentId === studentId);
-  if (!summary) throw new Error(invalidResponse);
-  return summary;
 }
