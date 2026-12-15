@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronRight, Clock, History } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronRight,
+  Clock,
+  History,
+  Maximize2,
+} from "lucide-react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Badge,
@@ -23,6 +29,7 @@ import { getMySubmission, submitCode } from "../../api/submissions";
 import type { ProblemDetailData, SubmissionSummary } from "../../api/types";
 import { useLoad } from "../../api/useLoad";
 import { useStudentCourseData } from "./courseData";
+import { formatAway, useFullscreenGuard } from "./useFullscreenGuard";
 import {
   formatDateTime,
   isClosed,
@@ -233,6 +240,16 @@ function SubmitView({
   /** 이력을 확인하지 못했으면 제출 가능 여부를 알 수 없어서 제출 버튼을 막는다 */
   const canSubmit = editable && !historyFailed;
 
+  /** 전체 화면 풀이와 이탈 기록 (교수 참고용, 점수 미반영) */
+  const guard = useFullscreenGuard(editable, (r) =>
+    toast(
+      "info",
+      `화면을 벗어났다가 돌아왔어요 (${formatAway((r.returnedAt ?? r.leftAt) - r.leftAt)}).\n이탈 기록이 남아요.`,
+    ),
+  );
+  /** 전체 화면을 지원하는 브라우저에서는 전체 화면이 아니면 코드를 입력할 수 없다 */
+  const locked = guard.supported && editable && !guard.isFullscreen;
+
   const initialCode = () =>
     editable
       ? (readDraft(userId, problem.id) ?? lastCode ?? TEMPLATE)
@@ -388,6 +405,12 @@ function SubmitView({
               {formatDateTime(problem.dueAt)}
             </strong>
           </div>
+          {guard.supported && editable && !guard.isFullscreen && (
+            <Button variant="secondary" onClick={guard.enter}>
+              <Maximize2 size={20} strokeWidth={1.75} aria-hidden />
+              전체 화면으로 풀기
+            </Button>
+          )}
           <Button variant="secondary" onClick={save} disabled={!editable}>
             임시 저장
           </Button>
@@ -412,10 +435,40 @@ function SubmitView({
         {banner.text}
       </Banner>
 
+      {/* 전체 화면 진입 실패 안내 */}
+      {guard.enterFailed && !guard.isFullscreen && (
+        <Banner type="warning" title="전체 화면으로 들어가지 못했어요">
+          <span className="grid justify-items-start gap-3">
+            <span>
+              브라우저가 전체 화면을 허용하지 않았어요. 잠시 후 다시 시도해 주세요.
+            </span>
+            <Button variant="secondary" onClick={guard.enter}>
+              다시 시도
+            </Button>
+          </span>
+        </Banner>
+      )}
+
+      {/* 전체 화면 해제 안내: 점수에는 반영되지 않고 교수에게 참고용으로만 보인다 */}
+      {guard.fullscreenLost && (
+        <Banner type="warning" title="전체 화면이 해제되었어요">
+          <span className="grid justify-items-start gap-3">
+            <span>
+              해제 기록이 교수에게 참고용으로 남아요.
+              {guard.count > 0 &&
+                ` (이탈 ${guard.count}회 · ${formatAway(guard.totalMs)})`}
+            </span>
+            <Button variant="secondary" onClick={guard.enter}>
+              다시 전체 화면
+            </Button>
+          </span>
+        </Banner>
+      )}
+
       <div className="grid grid-cols-[5fr_7fr] items-start gap-[22px]">
         {/* 문제 영역: 문제 설명과 예제 입출력을 복사하지 못하게 한다 (제출할 수 있는 동안) */}
         <div
-          className={editable ? "select-none" : undefined}
+          className={`relative ${editable ? "select-none" : ""}`}
           onCopy={editable ? blockProblemCopy : undefined}
           onCut={editable ? blockProblemCopy : undefined}
           onContextMenu={editable ? blockProblemCopy : undefined}
@@ -538,12 +591,23 @@ function SubmitView({
             </div>
           )}
         </Card>
+        {locked && (
+          <div className="absolute inset-0 z-10 grid place-items-center rounded-2xl bg-white/60 backdrop-blur-md">
+            <div className="grid justify-items-center gap-3 text-center text-fg-secondary">
+              <Maximize2 size={32} strokeWidth={1.75} aria-hidden />
+              <div className="text-base font-medium">
+                전체 화면에서 문제를 볼 수 있어요
+              </div>
+            </div>
+          </div>
+        )}
         </div>
 
-        {/* 코드 편집기 */}
+        {/* 코드 편집기: 전체 화면이 아니면 잠그고 안내를 덮어 보여 준다 */}
+        <div className="relative">
         <CodeEditor
           value={code}
-          readOnly={!editable}
+          readOnly={!editable || locked}
           blockExternalPaste
           onPasteBlocked={() =>
             toast("error", "다른 곳에서 복사한 글은 붙여넣을 수 없어요. 편집기 안에서 복사한 글은 붙여넣을 수 있어요.")
@@ -562,14 +626,35 @@ function SubmitView({
                 />
                 {!editable
                   ? "제출한 코드 · 읽기 전용"
-                  : saved
-                    ? "저장됨"
-                    : "수정됨"}
+                  : locked
+                    ? "전체 화면에서 작성할 수 있어요"
+                    : saved
+                      ? "저장됨"
+                      : "수정됨"}
               </span>
-              <span>Spaces: 4 · UTF-8</span>
+              <span className="flex items-center gap-4">
+                {editable && (
+                  <span>
+                    이탈 {guard.count}회 · {formatAway(guard.totalMs)}
+                  </span>
+                )}
+                <span>Spaces: 4 · UTF-8</span>
+              </span>
             </>
           }
         />
+        {locked && (
+          <div className="absolute inset-0 z-10 grid place-items-center rounded-2xl bg-black/55 backdrop-blur-[2px]">
+            <div className="grid justify-items-center gap-4 text-center text-white">
+              <Maximize2 size={36} strokeWidth={1.75} aria-hidden />
+              <div className="text-xl font-medium">
+                전체 화면에서 코드를 작성할 수 있어요
+              </div>
+              <Button onClick={guard.enter}>전체 화면으로 풀기</Button>
+            </div>
+          </div>
+        )}
+        </div>
       </div>
 
       <ConfirmModal
