@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { Search } from "lucide-react";
+import { useRef, useState } from "react";
 import {
   Badge,
   Banner,
   Button,
   Card,
-  CodeEditor,
   ConfirmModal,
   ErrorMessage,
   FormField,
@@ -19,8 +19,8 @@ import type {
   ReviewStatus,
   ReviewStudent,
   ReviewStudentDetails,
-  SuspicionCode,
 } from "./gradingReviewData";
+import { ReadOnlyCodeEditor } from "./ReadOnlyCodeEditor";
 
 const STATUS: Record<ReviewStatus, { label: string; tone: Tone }> = {
   PENDING: { label: "검토 대기", tone: "neutral" },
@@ -28,13 +28,18 @@ const STATUS: Record<ReviewStatus, { label: string; tone: Tone }> = {
   CONFIRMED: { label: "확정", tone: "success" },
 };
 
-const LABELS: Record<SuspicionCode, string> = {
-  NO_LOG: "과정 기록 이상",
-  BULK_INSERT: "대량 입력",
-  LOW_EDIT: "수정 부족",
-  TOO_FAST: "짧은 입력 시간",
-  AWAY: "화면 이탈",
-};
+const SUSPICION_LABELS = new Map<string, string>([
+  ["NO_LOG", "과정 기록 이상"],
+  ["BULK_INSERT", "대량 입력"],
+  ["LOW_EDIT", "수정 부족"],
+  ["TOO_FAST", "짧은 입력 시간"],
+  ["AWAY", "화면 이탈"],
+]);
+
+function formatSuspicionLabel(code: unknown) {
+  const name = typeof code === "string" ? code.trim() : "";
+  return name ? SUSPICION_LABELS.get(name) ?? name : "알 수 없는 유형";
+}
 
 const dateTime = new Intl.DateTimeFormat("ko-KR", {
   dateStyle: "medium",
@@ -57,8 +62,8 @@ function formatDuration(ms: number) {
   return [
     hours > 0 && hours + "시간",
     minutes > 0 && minutes + "분",
-    seconds % 60 + "초",
-  ].filter(Boolean).join(" ");
+    seconds % 60 > 0 && seconds % 60 + "초",
+  ].filter(Boolean).join(" ") || "0초";
 }
 
 function formatValue(value: number | null | undefined, unit: string) {
@@ -95,45 +100,82 @@ export function ReviewRoster({
   onSelect: (id: number) => void;
   emptyMessage: string;
 }) {
+  const [query, setQuery] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
   const rows = students?.status === "ready" ? students.data : [];
+  const search = query.trim().toLocaleLowerCase("ko-KR");
+  const matches = search
+    ? rows.filter(
+        ({ name, studentNo }) => name.toLocaleLowerCase("ko-KR").includes(search) ||
+          studentNo?.toLocaleLowerCase("ko-KR").includes(search),
+      )
+    : rows;
+
   return (
     <Card title="학생 선택" padding="table">
-      {rows.length === 0 ? (
+      {rows.length > 0 && (
+        <div className="border-b border-border px-[30px] pb-4">
+          <FormField
+            label="이름 또는 학번 검색"
+            type="search"
+            icon={<Search size={24} strokeWidth={1.75} aria-hidden />}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              if (listRef.current) listRef.current.scrollTop = 0;
+            }}
+          />
+        </div>
+      )}
+      {rows.length === 0 && (
         <div className="px-[30px] pb-6">
           <SectionMessage
             state={students}
             empty={students?.status === "ready" ? "표시할 학생이 없어요." : emptyMessage}
           />
         </div>
-      ) : (
-        rows.map((student) => {
-          const status = student.reviewStatus && STATUS[student.reviewStatus];
-          return (
-            <ListRow
-              key={student.id}
-              title={student.name}
-              subtitle={student.studentNo ?? undefined}
-              selected={student.id === selectedId}
-              onClick={() => onSelect(student.id)}
-              trailing={
-                <div className="flex flex-wrap items-center justify-end gap-2">
-                  {student.latestSubmissionId === null ? (
-                    <Badge>미제출</Badge>
-                  ) : (
-                    <>
-                      <span className="text-sm">{formatValue(student.autoScore, "점")}</span>
-                      {status && <Badge tone={status.tone}>{status.label}</Badge>}
-                    </>
-                  )}
-                  {student.suspicionCodes.map((code) => (
-                    <Badge key={code} tone="flag">{LABELS[code]}</Badge>
-                  ))}
-                  {student.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
-                </div>
-              }
-            />
-          );
-        })
+      )}
+      {rows.length > 0 && matches.length === 0 && (
+        <p role="status" className="m-0 px-[30px] py-4 text-sm text-fg-secondary">
+          검색 결과가 없어요.
+        </p>
+      )}
+      {matches.length > 0 && (
+        <div
+          ref={listRef}
+          role="region"
+          aria-label="학생 목록"
+          className="max-h-80 overflow-y-auto overscroll-contain [&>div[role=button]]:py-3"
+        >
+          {matches.map((student) => {
+            const status = student.reviewStatus && STATUS[student.reviewStatus];
+            return (
+              <ListRow
+                key={student.id}
+                title={student.name}
+                subtitle={student.studentNo ?? undefined}
+                selected={student.id === selectedId}
+                onClick={() => onSelect(student.id)}
+                trailing={
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    {student.latestSubmissionId === null ? (
+                      <Badge>미제출</Badge>
+                    ) : (
+                      <>
+                        <span className="text-sm">{formatValue(student.autoScore, "점")}</span>
+                        {status && <Badge tone={status.tone}>{status.label}</Badge>}
+                      </>
+                    )}
+                    {student.suspicionCodes.map((code) => (
+                      <Badge key={code} tone="flag">{formatSuspicionLabel(code)}</Badge>
+                    ))}
+                    {student.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
+                  </div>
+                }
+              />
+            );
+          })}
+        </div>
       )}
     </Card>
   );
@@ -141,7 +183,6 @@ export function ReviewRoster({
 
 type ScoreActions = {
   confirm?: (change: ReviewScoreChange) => void;
-  hold?: (submissionId: number) => void;
   saving?: boolean;
 };
 
@@ -209,13 +250,6 @@ function ScoreReview({
         />
         <div className="flex flex-wrap justify-end gap-3">
           <Button
-            variant="secondary"
-            disabled={submissionId == null || !actions?.hold || actions.saving}
-            onClick={() => submissionId != null && actions?.hold?.(submissionId)}
-          >
-            검토 보류
-          </Button>
-          <Button
             disabled={!valid || reasonMissing || !actions?.confirm || actions.saving}
             onClick={() => setConfirmOpen(true)}
           >
@@ -280,18 +314,7 @@ export function ReviewStudentPanels({
                 { label: "자동 채점 결과", value: submission.result ?? "—" },
               ]}
             />
-            <div className="max-h-96 min-w-0 overflow-auto">
-              <CodeEditor
-                value={submission.code}
-                language={submission.language ?? "언어 미확인"}
-                highlightLanguage={/^python(?:$|[\s_.-]|\d)/i.test(submission.language?.trim() ?? "")
-                  ? "python"
-                  : undefined}
-                filename=""
-                minLines={1}
-                readOnly
-              />
-            </div>
+            <ReadOnlyCodeEditor value={submission.code} language={submission.language} />
             <h3 className="m-0 text-base font-bold text-fg">테스트케이스 결과</h3>
             {submission.testcases.length > 0 ? (
               <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
@@ -312,7 +335,7 @@ export function ReviewStudentPanels({
         )}
       </Card>
 
-      <Card title="제출 활동">
+      <Card title="제출 활동" className="[&_strong]:text-base">
         <MetaStats
           items={[
             {
@@ -365,7 +388,7 @@ export function ReviewStudentPanels({
         <div className="grid gap-3">
           {process?.suspicionLabels.map(({ code, detail }) => (
             <div key={code} className="flex flex-wrap items-center gap-2">
-              <Badge tone="flag">{LABELS[code]}</Badge>
+              <Badge tone="flag">{formatSuspicionLabel(code)}</Badge>
               <p className="m-0 text-sm text-fg-secondary">{detail}</p>
             </div>
           ))}
@@ -375,9 +398,7 @@ export function ReviewStudentPanels({
             </Banner>
           )}
           {!process?.suspicionLabels.length && process?.tamperSuspected !== true && (
-            <SectionMessage
-              empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."}
-            />
+            <SectionMessage empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."} />
           )}
         </div>
       </Card>

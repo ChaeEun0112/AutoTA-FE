@@ -89,7 +89,6 @@ type ReviewViewProps = {
   studentDetails?: Partial<Record<number, ReviewStudentDetails>>;
   onSelectStudent?: (id: number) => void;
   onConfirmScore?: (change: ReviewScoreChange) => void;
-  onHoldReview?: (submissionId: number) => void;
   savingScore?: boolean;
 };
 
@@ -99,7 +98,6 @@ function ReviewWorkspace({
   studentDetails,
   onSelectStudent,
   onConfirmScore,
-  onHoldReview,
   savingScore,
 }: Pick<
   ReviewViewProps,
@@ -108,7 +106,6 @@ function ReviewWorkspace({
   | "studentDetails"
   | "onSelectStudent"
   | "onConfirmScore"
-  | "onHoldReview"
   | "savingScore"
 >) {
   const [selectedId, setSelectedId] = useState<number>();
@@ -133,7 +130,7 @@ function ReviewWorkspace({
         student={student}
         details={student && studentDetails?.[student.id]}
         points={problem?.points}
-        actions={{ confirm: onConfirmScore, hold: onHoldReview, saving: savingScore }}
+        actions={{ confirm: onConfirmScore, saving: savingScore }}
       />
     </div>
   );
