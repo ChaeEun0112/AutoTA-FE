@@ -78,11 +78,15 @@ export function useCodeRun(problemId: number) {
   const generation = useRef(0);
   const pollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const coolTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** 실행을 요청한 때부터 재는 마감 타이머. 조회 요청이 응답하지 않고 멈춰 있어도 때가 되면 안내한다 */
+  const deadlineTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const stop = useCallback(() => {
     generation.current += 1;
     if (pollTimer.current) clearTimeout(pollTimer.current);
     pollTimer.current = null;
+    if (deadlineTimer.current) clearTimeout(deadlineTimer.current);
+    deadlineTimer.current = null;
   }, []);
 
   // 화면을 떠나면 조회와 타이머를 모두 멈춘다
@@ -105,11 +109,22 @@ export function useCodeRun(problemId: number) {
       if (coolTimer.current) clearTimeout(coolTimer.current);
       coolTimer.current = setTimeout(() => setCooling(false), COOLDOWN_MS);
 
+      // 요청이나 조회가 응답하지 않고 멈춰도 마감 시간이 되면 멈추고 안내한다.
+      // generation을 올려 멈춰 있던 요청이 나중에 응답해도 결과를 버린다.
+      deadlineTimer.current = setTimeout(() => {
+        if (mine !== generation.current) return;
+        generation.current += 1;
+        if (pollTimer.current) clearTimeout(pollTimer.current);
+        pollTimer.current = null;
+        setPhase("timeout");
+      }, MAX_WAIT_MS);
+
       let runId: number;
       try {
         runId = (await runCode(problemId, code)).id;
       } catch (err) {
         if (mine !== generation.current) return;
+        if (deadlineTimer.current) clearTimeout(deadlineTimer.current);
         setError(runErrorMessage(err));
         setPhase("error");
         return;
@@ -125,11 +140,13 @@ export function useCodeRun(problemId: number) {
           if (mine !== generation.current) return;
           failures = 0;
           if (data.status === "DONE") {
+            if (deadlineTimer.current) clearTimeout(deadlineTimer.current);
             setResult(data);
             setPhase("done");
             return;
           }
           if (data.status === "FAILED") {
+            if (deadlineTimer.current) clearTimeout(deadlineTimer.current);
             setResult(data);
             setPhase("failed");
             return;
@@ -144,12 +161,14 @@ export function useCodeRun(problemId: number) {
             err.code !== "NETWORK" ||
             failures >= MAX_POLL_FAILURES;
           if (fatal) {
+            if (deadlineTimer.current) clearTimeout(deadlineTimer.current);
             setError(runErrorMessage(err));
             setPhase("error");
             return;
           }
         }
         if (Date.now() - startedAt >= MAX_WAIT_MS) {
+          if (deadlineTimer.current) clearTimeout(deadlineTimer.current);
           setPhase("timeout");
           return;
         }
