@@ -1,4 +1,5 @@
 import type { InspectionPolicy } from "../../api/inspectionPolicy";
+import type { ProblemJudgeMode } from "../../api/types";
 
 export type TestCase = {
   id: number;
@@ -24,6 +25,9 @@ export type SavedProblem = {
   status: ProblemStatus;
   publishAt?: string;
   testCases: TestCase[];
+  judgeMode?: ProblemJudgeMode;
+  publicTestCode?: string;
+  hiddenTestCode?: string;
   inspectionPolicy?: InspectionPolicy;
 };
 

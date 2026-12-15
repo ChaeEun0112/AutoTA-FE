@@ -467,7 +467,7 @@ export function ReviewStudentPanels({
         )}
       </Card>
 
-      <Card title="제출 활동">
+      <Card title="제출 활동" className="[&_strong]:text-base">
         <MetaStats
           items={[
             {
