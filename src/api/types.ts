@@ -55,6 +55,8 @@ export interface JoinData {
 export type SubmissionApiStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED";
 /** SKIPPED: 실행하지 않은 케이스 (API 명세 v1.8에 없던 값, 이때 timeMs는 null) */
 export type ApiVerdict = "AC" | "WA" | "TLE" | "MLE" | "RE" | "SKIPPED";
+export type ProblemJudgeMode = "STDIO" | "PYTEST";
+
 
 /** 문제 상세: 비공개 케이스는 개수(totalTestcaseCount)만 온다 */
 export interface ProblemDetailData {

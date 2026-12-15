@@ -1,41 +1,77 @@
-import { useState, type ReactNode } from "react";
+import { ROUTES } from "../../routes";
+import { readResourceDefaults } from "../../resourcePolicy";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowLeft, BookOpen, FlaskConical, Plus, ShieldCheck } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  ProfessorLayout,
   Badge,
+  Banner,
   Button,
   Card,
-  DateTimePicker,
+  ConfirmModal,
   EmptyState,
+  ErrorMessage,
   FormField,
+  Modal,
   PageHeader,
   Select,
   ProgressStepper,
   Toggle,
   useToast,
 } from "../../components";
-import { ProfessorLayout } from "../../components/layout/ProfessorSidebar";
-import { readProfessorClasses } from "./professorClassData";
 import {
-  saveProblem,
-  type TestCase,
-} from "./savedProblems";
+  formatAssignmentDeadline,
+  readEditableProblem,
+  readProfessorDrafts,
+} from "./professorAssignments";
+import { InspectionPolicyEditor } from "./InspectionPolicyEditor";
+import { saveProblem, type TestCase } from "./savedProblems";
+import type { InspectionPolicy } from "../../api/inspectionPolicy";
+import { ApiError, errorMessage } from "../../api/client";
+import { fetchJudgePackages, type JudgePackages } from "../../api/judgePackagesApi";
+import { fetchMyCourses, type Course } from "../../api/professorCoursesApi";
+import { fetchCourseAssignments, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
+import {
+  registerProfessorProblem,
+  validateProblemRegistration,
+  type RegisterProblemBody,
+} from "../../api/professorProblemRegistrationApi";
+import type { ProblemJudgeMode } from "../../api/types";
 
 const STEPS = [
   { title: "문제 입력", description: "문제와 실행 조건", icon: BookOpen },
-  { title: "테스트케이스 설정", description: "입력과 출력 예제", icon: FlaskConical },
-  { title: "정책 설정", description: "재제출 여부", icon: ShieldCheck },
+  { title: "테스트케이스 설정", description: "입출력 케이스 또는 pytest 코드", icon: FlaskConical },
+  { title: "정책 설정", description: "제출·공개 및 검사 정책", icon: ShieldCheck },
 ];
 const STEP_DESCRIPTION = [
   "과제 내용과 실행 조건을 입력하세요.",
   "채점에 사용할 테스트케이스를 등록하세요.",
-  "문제의 재제출 여부를 설정하세요.",
+  "과제의 제출·공개 및 검사 정책을 설정하세요.",
 ];
 
+function testConfigurationField(field: string) {
+  return field.startsWith("testcases") || field === "publicTestCode" || field === "hiddenTestCode";
+}
+
 export function ProblemEditor() {
+  const { problemKey } = useParams();
   const [searchParams] = useSearchParams();
+  const section = searchParams.get("section");
+  const editStep = section === "cases" ? 1 : section === "policy" ? 2 : 0;
   const courseId = searchParams.get("course");
-  return <ProblemEditorForm key={courseId} courseId={courseId} />;
+  const assignmentId = searchParams.get("assignmentId");
+  const draftKey = problemKey ? null : searchParams.get("draft");
+  return (
+    <ProblemEditorForm
+      key={JSON.stringify([problemKey, editStep, courseId, assignmentId, draftKey])}
+      problemKey={problemKey}
+      draftKey={draftKey}
+      editStep={editStep}
+      courseId={courseId}
+      assignmentId={assignmentId}
+    />
+  );
 }
 
 function PolicyRow({
@@ -50,40 +86,208 @@ function PolicyRow({
   return (
     <div className="flex items-center justify-between gap-8 border-b border-border py-5 first:pt-0 last:border-b-0">
       <div>
-        <strong className="block text-base leading-6 font-bold text-fg">
-          {title}
-        </strong>
-        <span className="block text-sm leading-5 text-fg-secondary">
-          {description}
-        </span>
+        <strong className="block text-base leading-6 font-bold text-fg">{title}</strong>
+        <span className="block text-sm leading-5 text-fg-secondary">{description}</span>
       </div>
       <div className="flex-none [&>label]:flex-row-reverse">{children}</div>
     </div>
   );
 }
 
-function ProblemEditorForm({ courseId }: { courseId: string | null }) {
+function ProblemEditorForm({
+  problemKey,
+  draftKey,
+  editStep,
+  courseId,
+  assignmentId,
+}: {
+  problemKey?: string;
+  draftKey: string | null;
+  editStep: number;
+  courseId: string | null;
+  assignmentId: string | null;
+}) {
   const navigate = useNavigate();
   const toast = useToast();
-  const course = readProfessorClasses().find((item) => item.id === courseId);
-  const returnPath = course
-    ? `/professor/classes?course=${encodeURIComponent(course.id)}`
-    : "/professor/problems";
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [inputFormat, setInputFormat] = useState("");
-  const [outputFormat, setOutputFormat] = useState("");
-  const [timeLimit, setTimeLimit] = useState("1");
-  const [memoryLimit, setMemoryLimit] = useState("128");
-  const [deadline, setDeadline] = useState("");
-  const [resubmission, setResubmission] = useState(true);
-  const [step, setStep] = useState(0);
-  const [testCases, setTestCases] = useState<TestCase[]>([]);
-  const [nextCaseId, setNextCaseId] = useState(1);
+  const [entry] = useState(() => {
+    try {
+      const key = problemKey ?? draftKey;
+      const found = key ? readEditableProblem(key) : undefined;
+      if (
+        draftKey &&
+        (found?.problem.status !== "DRAFT" || (courseId && found.problem.classId !== courseId))
+      )
+        return undefined;
+      return found;
+    } catch {
+      return undefined;
+    }
+  });
+  const original = entry?.problem;
+  const editingAssignment = Boolean(original && original.status !== "DRAFT");
+  const linkedCourseId = original ? original.classId : courseId;
+  const returnPath =
+    !editingAssignment && linkedCourseId
+      ? `${ROUTES.professorClasses}?course=${encodeURIComponent(linkedCourseId)}&tab=assignments`
+      : ROUTES.professorProblems;
+  const [title, setTitle] = useState(original?.title ?? "");
+  const [description, setDescription] = useState(original?.description ?? "");
+  const [inputFormat, setInputFormat] = useState(original?.inputFormat ?? "");
+  const [outputFormat, setOutputFormat] = useState(original?.outputFormat ?? "");
+  const [resourceDefaults] = useState(readResourceDefaults);
+  const [timeLimit, setTimeLimit] = useState(
+    original?.timeLimit ?? String(resourceDefaults.timeSeconds),
+  );
+  const [memoryLimit, setMemoryLimit] = useState(
+    original?.memoryLimit ?? String(resourceDefaults.memoryMb),
+  );
+  const [resubmission, setResubmission] = useState(original?.resubmission ?? true);
+  const [trackLeave, setTrackLeave] = useState(original?.trackLeave ?? false);
+  const [inspectionPolicy, setInspectionPolicy] = useState<InspectionPolicy>(
+    original?.inspectionPolicy ?? {
+      mode: "deny",
+      deniedTags: [],
+      allowedTags: [],
+      requiredTags: [],
+    },
+  );
+  const [step, setStep] = useState(editStep);
+  const [judgeMode, setJudgeMode] = useState<ProblemJudgeMode>(original?.judgeMode ?? "STDIO");
+  const [publicTestCode, setPublicTestCode] = useState(original?.publicTestCode ?? "");
+  const [hiddenTestCode, setHiddenTestCode] = useState(original?.hiddenTestCode ?? "");
+  const [testCases, setTestCases] = useState<TestCase[]>(original?.testCases ?? []);
+  const [nextCaseId, setNextCaseId] = useState(
+    () => Math.max(0, ...(original?.testCases ?? []).map((item) => item.id)) + 1,
+  );
   const [saved, setSaved] = useState(false);
+  const [showDrafts, setShowDrafts] = useState(false);
+  const drafts = showDrafts ? readProfessorDrafts(courseId) : [];
   const [showErrors, setShowErrors] = useState(false);
-  const titleError =
-    showErrors && !title.trim() ? "과제 제목을 입력해주세요" : undefined;
+  const registering = !editingAssignment && !problemKey;
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [targetCourse, setTargetCourse] = useState(linkedCourseId ?? "");
+  const [targetAssignment, setTargetAssignment] = useState(assignmentId ?? "");
+  const [assignments, setAssignments] = useState<CourseAssignment[]>([]);
+  const [coursesError, setCoursesError] = useState("");
+  const [assignmentsError, setAssignmentsError] = useState("");
+  const [registrationError, setRegistrationError] = useState("");
+  const [judgeEnvironment, setJudgeEnvironment] = useState<
+    { data: JudgePackages } | { error: string }
+  >();
+  const [environmentAttempt, setEnvironmentAttempt] = useState(0);
+  const [pendingRegistration, setPendingRegistration] = useState<RegisterProblemBody>();
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const selectedCourse = courses.find((item) => String(item.id) === targetCourse);
+  const environment = judgeEnvironment && "data" in judgeEnvironment
+    ? judgeEnvironment.data
+    : undefined;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchJudgePackages(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setJudgeEnvironment({ data });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setJudgeEnvironment({ error: errorMessage(error, "채점 환경 정보를 불러오지 못했어요.") });
+        }
+      });
+    return () => controller.abort();
+  }, [environmentAttempt]);
+
+  useEffect(() => {
+    if (!registering) return;
+    const controller = new AbortController();
+    void fetchMyCourses(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setCourses(data);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setCoursesError(errorMessage(error));
+      });
+    return () => controller.abort();
+  }, [registering]);
+
+  useEffect(() => {
+    if (!registering || !courses.some((item) => String(item.id) === targetCourse)) return;
+    const controller = new AbortController();
+    void fetchCourseAssignments(Number(targetCourse), controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setAssignments(data);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) setAssignmentsError(errorMessage(error));
+      });
+    return () => controller.abort();
+  }, [registering, courses, targetCourse]);
+
+  const selectedAssignment = assignments.find((item) => String(item.id) === targetAssignment);
+  const prepareRegistration = () => {
+    setRegistrationError("");
+    if (!selectedAssignment) {
+      setRegistrationError("문제를 등록할 과제를 선택해주세요.");
+      setStep(0);
+      return;
+    }
+    const body: RegisterProblemBody = {
+      title: title.trim(),
+      description,
+      inputFormat,
+      outputFormat,
+      timeLimitMs: Math.round(Number(timeLimit) * 1000),
+      memoryLimitMb: Number(memoryLimit),
+      resubmitAllowed: resubmission,
+      ...(judgeMode === "PYTEST" ? {
+        judgeMode,
+        publicTestCode: publicTestCode.trim() ? publicTestCode : null,
+        hiddenTestCode: hiddenTestCode.trim() ? hiddenTestCode : null,
+      } : {
+        testcases: testCases.map(({ input, expectedOutput, visibility }) => ({
+          input,
+          expectedOutput,
+          isPublic: visibility === "public",
+        })),
+      }),
+    };
+    const [error] = validateProblemRegistration(body);
+    if (error) {
+      setRegistrationError(error.reason);
+      setStep(testConfigurationField(error.field) ? 1 : 0);
+      return;
+    }
+    setPendingRegistration(body);
+  };
+
+  const submitRegistration = async () => {
+    if (!selectedAssignment || !pendingRegistration || submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const problem = await registerProfessorProblem(selectedAssignment.id, pendingRegistration);
+      setPendingRegistration(undefined);
+      toast("success", "문제를 등록했어요.");
+      const params = new URLSearchParams({
+        course: targetCourse,
+        assignmentId: String(problem.assignmentId),
+        problem: String(problem.id),
+      });
+      navigate(`${ROUTES.professorClasses}?${params}`, { replace: true });
+    } catch (error) {
+      const fields = error instanceof ApiError ? error.errors : null;
+      setRegistrationError(
+        fields?.length ? fields.map(({ reason }) => reason).join(" ") : errorMessage(error),
+      );
+      if (fields?.some(({ field }) => testConfigurationField(field))) setStep(1);
+      else if (fields?.some(({ field }) => field === "judgeMode")) setStep(0);
+      setPendingRegistration(undefined);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+  const titleError = showErrors && !title.trim() ? "과제 제목을 입력해주세요" : undefined;
   const descriptionError =
     showErrors && !description.trim() ? "과제 설명을 입력해주세요" : undefined;
 
@@ -94,14 +298,9 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
     ]);
     setNextCaseId((id) => id + 1);
   };
-  const updateTestCase = (
-    id: number,
-    changes: Partial<Omit<TestCase, "id">>,
-  ) => {
+  const updateTestCase = (id: number, changes: Partial<Omit<TestCase, "id">>) => {
     setTestCases((cases) =>
-      cases.map((testCase) =>
-        testCase.id === id ? { ...testCase, ...changes } : testCase,
-      ),
+      cases.map((testCase) => (testCase.id === id ? { ...testCase, ...changes } : testCase)),
     );
   };
   const validateProblem = () => {
@@ -116,12 +315,8 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
     if (step === 0 && !validateProblem()) return;
     setStep(step + 1);
   };
-  const save = () => {
+  const saveLocal = () => {
     if (saved) return;
-    if (courseId && !course) {
-      toast("error", "등록할 수업을 찾지 못했어요.");
-      return;
-    }
     if (!validateProblem()) {
       if (step !== 0) setStep(0);
       return;
@@ -129,53 +324,114 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
     try {
       saveProblem(
         {
-          classId: course?.id,
+          sampleId: original?.sampleId,
+          classId: linkedCourseId ?? undefined,
           title: title.trim(),
           description,
           inputFormat,
           outputFormat,
           timeLimit,
           memoryLimit,
-          deadline,
+          deadline: original?.deadline ?? "",
           resubmission,
-          trackLeave: false,
+          trackLeave,
           testCases,
-          status: "공개",
+          judgeMode,
+          publicTestCode,
+          hiddenTestCode,
+          inspectionPolicy,
+          status: original?.status ?? "DRAFT",
+          publishAt: original?.publishAt,
         },
+        entry?.index,
       );
     } catch {
-      toast(
-        "error",
-        "문제를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.",
-      );
+      toast("error", "문제를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
       return;
     }
     setSaved(true);
-    toast("success", "문제를 등록했어요.");
-    navigate(returnPath);
+    toast(
+      "success",
+      editingAssignment ? "변경사항을 저장했어요." : "문제를 초안으로 저장했어요.",
+    );
+    window.setTimeout(() => navigate(returnPath), 900);
   };
+
+  if ((problemKey || draftKey) && !original) {
+    return (
+      <ProfessorLayout>
+        <Card>
+          <EmptyState
+            title="문제를 찾지 못했어요"
+            action={
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  navigate(
+                    draftKey
+                      ? `${ROUTES.professorProblemNew}${courseId ? `?course=${encodeURIComponent(courseId)}` : ""}`
+                      : ROUTES.professorProblems,
+                  )
+                }
+              >
+                {draftKey ? "문제 등록으로 돌아가기" : "문제 목록으로 돌아가기"}
+              </Button>
+            }
+          />
+        </Card>
+      </ProfessorLayout>
+    );
+  }
 
   return (
     <ProfessorLayout>
       <PageHeader
-        eyebrow={course?.title ?? "PROFESSOR"}
-        title="새 문제 만들기"
-        description={STEP_DESCRIPTION[step]}
+        responsive
+        eyebrow={original?.title ?? selectedCourse?.name ?? "PROFESSOR"}
+        title={editingAssignment ? "문제 수정" : "새 문제 만들기"}
+        description={step === 1 && judgeMode === "PYTEST"
+          ? "채점에 사용할 pytest 테스트 코드를 입력하세요."
+          : STEP_DESCRIPTION[step]}
         actions={
-          <Button
-            variant="secondary"
-            icon={<ArrowLeft size={24} strokeWidth={1.75} />}
-            onClick={() => navigate(returnPath)}
-          >
-            목록으로 돌아가기
-          </Button>
+          <>
+            {editingAssignment && (
+              <Button
+                variant="secondary"
+                icon={<ArrowLeft size={24} strokeWidth={1.75} />}
+                onClick={() => navigate(returnPath)}
+              >
+                문제 목록으로 돌아가기
+              </Button>
+            )}
+            {!editingAssignment && linkedCourseId && (
+              <Button
+                variant="secondary"
+                icon={<ArrowLeft size={24} strokeWidth={1.75} />}
+                onClick={() => navigate(returnPath)}
+              >
+                수업으로 돌아가기
+              </Button>
+            )}
+            {!editingAssignment && (
+              <>
+                <Button variant="secondary" disabled={saved} onClick={() => setShowDrafts(true)}>
+                  초안 불러오기
+                </Button>
+                <Button variant="secondary" disabled={saved} onClick={saveLocal}>
+                  초안 저장
+                </Button>
+              </>
+            )}
+          </>
         }
       />
+
+      {registrationError && <ErrorMessage>{registrationError}</ErrorMessage>}
 
       <ProgressStepper
         steps={STEPS}
         current={step}
-        label="문제 등록 단계"
+        label={editingAssignment ? "문제 수정 단계" : "문제 등록 단계"}
         onChange={setStep}
         disabled={saved}
       />
@@ -184,33 +440,71 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
         <>
           <Card title="기본 정보">
             <div className="grid gap-5">
+              {registering && (
+                <div className="grid gap-5 min-[1000px]:grid-cols-2">
+                  <Select
+                    label="수업"
+                    value={targetCourse}
+                    options={[
+                      { value: "", label: "수업을 선택해주세요" },
+                      ...courses.map((item) => ({ value: String(item.id), label: item.name })),
+                    ]}
+                    error={coursesError || undefined}
+                    onChange={(value) => {
+                      setTargetCourse(value);
+                      setTargetAssignment("");
+                      setAssignments([]);
+                      setAssignmentsError("");
+                    }}
+                  />
+                  <Select
+                    label="과제"
+                    value={targetAssignment}
+                    options={[
+                      { value: "", label: "과제를 선택해주세요" },
+                      ...assignments.map((item) => ({ value: String(item.id), label: item.title })),
+                    ]}
+                    error={assignmentsError || undefined}
+                    help={
+                      selectedAssignment
+                        ? `과제 마감일 ${formatAssignmentDeadline(selectedAssignment.dueAt, Date.now())}`
+                        : "선택한 과제에 문제를 등록합니다."
+                    }
+                    onChange={setTargetAssignment}
+                  />
+                </div>
+              )}
               <FormField
-                label="과제 제목"
+                label={registering ? "문제 제목" : "과제 제목"}
                 placeholder="문제 제목을 입력하세요"
                 value={title}
                 error={titleError}
                 onChange={(e) => setTitle(e.target.value)}
               />
               <FormField
-                label="과제 설명"
+                label={registering ? "문제 설명" : "과제 설명"}
                 multiline
                 placeholder="문제의 설명을 입력하세요."
                 value={description}
                 error={descriptionError}
                 onChange={(e) => setDescription(e.target.value)}
               />
-              <div className="grid grid-cols-2 gap-5">
+              <div className="grid gap-5 min-[1000px]:grid-cols-2">
                 <FormField
                   label="입력 형식"
                   multiline
-                  placeholder="입력값의 형식을 설명하세요."
+                  placeholder={judgeMode === "PYTEST"
+                    ? "구현할 함수의 인자를 설명하세요."
+                    : "입력값의 형식을 설명하세요."}
                   value={inputFormat}
                   onChange={(e) => setInputFormat(e.target.value)}
                 />
                 <FormField
                   label="출력 형식"
                   multiline
-                  placeholder="출력값의 형식을 설명하세요."
+                  placeholder={judgeMode === "PYTEST"
+                    ? "구현할 함수의 반환값을 설명하세요."
+                    : "출력값의 형식을 설명하세요."}
                   value={outputFormat}
                   onChange={(e) => setOutputFormat(e.target.value)}
                 />
@@ -219,38 +513,81 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
           </Card>
           <Card title="실행 조건">
             <div className="grid gap-5">
+              <Select
+                label="채점 방식"
+                value={judgeMode}
+                options={[
+                  { value: "STDIO", label: "입출력 비교 (STDIO)" },
+                  { value: "PYTEST", label: "pytest (PYTEST)" },
+                ]}
+                onChange={(value) => {
+                  setJudgeMode(value === "PYTEST" ? "PYTEST" : "STDIO");
+                  setRegistrationError("");
+                }}
+              />
               <div className="flex items-center justify-between gap-4 rounded-[14px] border border-border bg-th-bg px-6 py-[18px]">
                 <div>
-                  <strong className="block text-base leading-6">
-                    채점 언어
-                  </strong>
+                  <strong className="block text-base leading-6">채점 언어</strong>
                   <span className="block text-sm leading-5 text-fg-secondary">
                     이 서비스는 Python 과제만 지원합니다.
                   </span>
                 </div>
                 <Badge tone="info" large>
-                  Python 3.12
+                  {environment ? `Python ${environment.pythonVersion}` : "Python"}
                 </Badge>
+              </div>
+              <div className="grid gap-2">
+                <h3 className="m-0 text-sm font-bold text-fg">사용 가능한 외부 패키지</h3>
+                {!judgeEnvironment && (
+                  <p role="status" className="m-0 text-sm text-fg-secondary">
+                    채점 환경 정보를 불러오는 중이에요.
+                  </p>
+                )}
+                {judgeEnvironment && "error" in judgeEnvironment && (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <ErrorMessage>{judgeEnvironment.error}</ErrorMessage>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setJudgeEnvironment(undefined);
+                        setEnvironmentAttempt((attempt) => attempt + 1);
+                      }}
+                    >
+                      다시 시도
+                    </Button>
+                  </div>
+                )}
+                {environment && environment.packages.length > 0 && (
+                  <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+                    {environment.packages.map(({ name, version }) => (
+                      <li key={name}>
+                        <Badge>{`${name} ${version}`}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {environment?.packages.length === 0 && (
+                  <p className="m-0 text-sm text-fg-secondary">설치된 외부 패키지가 없어요.</p>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-5">
                 <FormField
                   label="시간 제한 (초)"
                   type="number"
-                  min="1"
+                  min={registering ? "0.1" : "1"}
+                  max={registering ? "10" : undefined}
+                  step={registering ? "0.001" : undefined}
                   value={timeLimit}
                   onChange={(e) => setTimeLimit(e.target.value)}
                 />
                 <FormField
                   label="메모리 제한 (MB)"
                   type="number"
-                  min="16"
+                  min={registering ? "32" : "16"}
+                  max={registering ? "512" : undefined}
                   value={memoryLimit}
                   onChange={(e) => setMemoryLimit(e.target.value)}
-                />
-                <DateTimePicker
-                  label="제출 마감"
-                  value={deadline}
-                  onChange={setDeadline}
                 />
               </div>
             </div>
@@ -258,7 +595,35 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
         </>
       )}
 
-      {step === 1 && (
+      {step === 1 && judgeMode === "PYTEST" && (
+        <Card
+          title="pytest 테스트 코드"
+          subtitle="공개·비공개 파일에 최상위 test_ 함수를 하나 이상 작성하세요."
+        >
+          <p className="m-0 mb-4 text-sm text-fg-secondary">
+            학생 함수는 <code>from solution import ...</code>로 가져오세요. 클래스 테스트와{" "}
+            <code>parametrize</code>는 지원하지 않아요.
+          </p>
+          <div className="grid gap-5 [&_textarea]:font-mono">
+            <FormField
+              label="공개 테스트 코드"
+              multiline
+              spellCheck={false}
+              value={publicTestCode}
+              onChange={(event) => setPublicTestCode(event.currentTarget.value)}
+            />
+            <FormField
+              label="비공개 테스트 코드"
+              multiline
+              spellCheck={false}
+              value={hiddenTestCode}
+              onChange={(event) => setHiddenTestCode(event.currentTarget.value)}
+            />
+          </div>
+        </Card>
+      )}
+
+      {step === 1 && judgeMode === "STDIO" && (
         <Card
           title="등록된 테스트케이스"
           subtitle="채점에 사용할 입력과 기대 출력을 등록하세요."
@@ -278,17 +643,13 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
                 key={testCase.id}
                 className="m-0 grid gap-5 rounded-2xl border border-border p-6"
               >
-                <legend className="px-2 text-base leading-6 font-bold">
-                  케이스 {index + 1}
-                </legend>
+                <legend className="px-2 text-base leading-6 font-bold">케이스 {index + 1}</legend>
                 <div className="flex items-end justify-between gap-4">
                   <div className="w-[240px]">
                     <Select
                       label="공개 여부"
                       value={testCase.visibility}
-                      onChange={(visibility) =>
-                        updateTestCase(testCase.id, { visibility })
-                      }
+                      onChange={(visibility) => updateTestCase(testCase.id, { visibility })}
                       options={[
                         { value: "private", label: "비공개" },
                         { value: "public", label: "공개" },
@@ -300,9 +661,7 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
                     size="sm"
                     aria-label={`케이스 ${index + 1} 삭제`}
                     onClick={() =>
-                      setTestCases((cases) =>
-                        cases.filter((item) => item.id !== testCase.id),
-                      )
+                      setTestCases((cases) => cases.filter((item) => item.id !== testCase.id))
                     }
                   >
                     삭제
@@ -314,9 +673,7 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
                     multiline
                     spellCheck={false}
                     value={testCase.input}
-                    onChange={(e) =>
-                      updateTestCase(testCase.id, { input: e.target.value })
-                    }
+                    onChange={(e) => updateTestCase(testCase.id, { input: e.target.value })}
                   />
                   <FormField
                     label="기대 출력값"
@@ -336,7 +693,7 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
           <div className={testCases.length ? "mt-5" : undefined}>
             <Button
               variant="secondary"
-              icon={<Plus size={20} strokeWidth={1.75} />}
+              icon={<Plus size={24} strokeWidth={1.75} />}
               onClick={addTestCase}
             >
               테스트케이스 추가
@@ -345,45 +702,101 @@ function ProblemEditorForm({ courseId }: { courseId: string | null }) {
         </Card>
       )}
 
-      {step === 2 && (
+      {step === 2 && registering && (
         <Card title="제출 정책">
-            <PolicyRow
-              title="재제출 허용"
-              description="마감 전까지 여러 번 제출 가능"
-            >
-              <Toggle
-                checked={resubmission}
-                onChange={setResubmission}
-                label="허용"
-              />
-            </PolicyRow>
+          <PolicyRow title="재제출 허용" description="마감 전까지 여러 번 제출 가능">
+            <Toggle checked={resubmission} onChange={setResubmission} label="허용" />
+          </PolicyRow>
         </Card>
+      )}
+      {step === 2 && !registering && (
+        <>
+          <InspectionPolicyEditor
+            policy={inspectionPolicy}
+            onChange={setInspectionPolicy}
+            disabled={saved}
+          />
+          <Card title="제출 정책">
+            <PolicyRow title="재제출 허용" description="마감 전까지 여러 번 제출 가능">
+              <Toggle checked={resubmission} onChange={setResubmission} label="허용" />
+            </PolicyRow>
+            <PolicyRow
+              title="화면 이탈 기록 사용"
+              description="화면 활성이 풀린 횟수와 벗어난 시간을 참고용으로 기록돼요. 점수에는 반영되지 않아요."
+            >
+              <Toggle checked={trackLeave} onChange={setTrackLeave} label="사용" />
+            </PolicyRow>
+            <div className="mt-6">
+              <Banner type="info" title="점수 공개 정책">
+                교수가 확정한 점수만 학생에게 공개됩니다.
+              </Banner>
+            </div>
+          </Card>
+        </>
       )}
 
       <div className="flex justify-end gap-3">
         {step > 0 && (
-          <Button
-            variant="secondary"
-            disabled={saved}
-            onClick={() => setStep(step - 1)}
-          >
+          <Button variant="secondary" disabled={saved} onClick={() => setStep(step - 1)}>
             이전
           </Button>
         )}
         {step < STEPS.length - 1 && (
           <Button
+            variant={editingAssignment ? "secondary" : "primary"}
             disabled={saved}
             onClick={nextStep}
           >
             다음
           </Button>
         )}
-        {step === STEPS.length - 1 && (
-          <Button disabled={saved} onClick={save}>
-            문제 등록
+        {editingAssignment ? (
+          <Button disabled={saved} onClick={saveLocal}>
+            변경사항 저장
           </Button>
+        ) : (
+          step === STEPS.length - 1 && (
+            <Button disabled={saved} onClick={prepareRegistration}>
+              문제 등록
+            </Button>
+          )
         )}
       </div>
+      <ConfirmModal
+        open={Boolean(pendingRegistration)}
+        role="dialog"
+        title="문제를 등록할까요?"
+        description="문제는 선택한 과제에 추가되며 과제의 공개 일정과 마감을 따릅니다."
+        confirmLabel="문제 등록"
+        loading={submitting}
+        onConfirm={() => void submitRegistration()}
+        onCancel={() => {
+          if (!submittingRef.current) setPendingRegistration(undefined);
+        }}
+      />
+      <Modal open={showDrafts} onClose={() => setShowDrafts(false)} title="초안 불러오기">
+        {drafts.length ? (
+          <ul className="m-0 grid list-none gap-2 p-0">
+            {drafts.map((draft) => (
+              <li key={draft.editKey}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    const params = new URLSearchParams({ draft: draft.editKey });
+                    if (courseId) params.set("course", courseId);
+                    setShowDrafts(false);
+                    navigate(`${ROUTES.professorProblemNew}?${params}`);
+                  }}
+                >
+                  {draft.title}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState title="저장된 초안이 없어요" />
+        )}
+      </Modal>
     </ProfessorLayout>
   );
 }

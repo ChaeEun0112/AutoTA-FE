@@ -1,8 +1,6 @@
 import type { ApiFailure, ApiSuccess, FieldError } from "./types";
 import { clearAuth, getToken } from "../auth/storage";
 
-const BASE = import.meta.env.VITE_API_BASE_URL;
-
 export class ApiError extends Error {
   code: string;
   status: number;
@@ -28,19 +26,25 @@ export async function request<T>(
   init: RequestInit & { skipAuth?: boolean } = {},
 ): Promise<T> {
   const { skipAuth, headers, ...rest } = init;
+  const base = (import.meta.env.VITE_API_BASE_URL ?? "").trim().replace(/\/+$/, "");
   const token = skipAuth ? null : getToken();
+  const requestHeaders = new Headers(headers);
+  if (!requestHeaders.has("Accept")) requestHeaders.set("Accept", "application/json");
+  if (typeof rest.body === "string" && !requestHeaders.has("Content-Type")) {
+    requestHeaders.set("Content-Type", "application/json");
+  }
+  if (token && !requestHeaders.has("Authorization")) {
+    requestHeaders.set("Authorization", `Bearer ${token}`);
+  }
 
   let res: Response;
   try {
-    res = await fetch(`${BASE}/api/v1${path}`, {
+    res = await fetch(`${base}/api/v1${path}`, {
       ...rest,
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...headers,
-      },
+      headers: requestHeaders,
     });
-  } catch {
+  } catch (error) {
+    if (rest.signal?.aborted) throw error;
     throw new ApiError("NETWORK", "서버에 연결할 수 없습니다", 0);
   }
 
@@ -49,8 +53,8 @@ export async function request<T>(
     | ApiFailure
     | null;
 
-  if (!body || !body.success) {
-    const f = body as ApiFailure | null;
+  if (!res.ok || body?.success !== true) {
+    const f = body?.success === false ? body : null;
     // 요청에 쓴 토큰이 지금 저장된 토큰과 같을 때만 세션 만료로 처리한다.
     // (다른 탭에서 다시 로그인한 뒤 이전 요청의 만료 응답이 늦게 와도 새 세션을 지우지 않는다)
     const sameSession = token !== null && token === getToken();
@@ -73,7 +77,7 @@ export async function request<T>(
 }
 
 /** 화면에 보여줄 오류 문구. 서버가 준 message를 그대로 쓰고, 연결이 안 되는 경우만 안내 문구를 쓴다 */
-export function errorMessage(err: unknown): string {
+export function errorMessage(err: unknown, fallback = "잠시 후 다시 시도해 주세요."): string {
   if (err instanceof ApiError) {
     if (err.code === "NETWORK")
       return "서버에 연결할 수 없어요. 잠시 후 다시 시도해 주세요.";
@@ -81,5 +85,5 @@ export function errorMessage(err: unknown): string {
       return "서버 오류가 발생했어요. 잠시 후 다시 시도해 주세요.";
     return err.message;
   }
-  return "잠시 후 다시 시도해 주세요.";
+  return err instanceof Error ? err.message : fallback;
 }
