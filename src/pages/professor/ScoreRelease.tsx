@@ -1,94 +1,242 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
 import {
-  Badge, Banner, Button, Card, ConfirmModal, DataTable, DateTimePicker, EmptyState, PageHeader, Pagination, RadioGroup, useToast,
+  Badge,
+  Button,
+  Card,
+  ConfirmModal,
+  DataTable,
+  DateTimePicker,
+  EmptyState,
+  ErrorMessage,
+  ListRow,
+  Modal,
+  PageHeader,
+  ProfessorLayout,
+  Select,
+  useToast,
 } from "../../components";
-import { ProfessorLayout } from "../../components/layout/ProfessorSidebar";
 import { getReleaseTasks } from "./mockScoreRelease";
 import { readProfessorAssignments } from "./professorAssignments";
 import { readProfessorClasses } from "./professorClassData";
 import { setScoreRelease, useProfessorMockState } from "./professorMockState";
-import { usePagination } from "./usePagination";
+
+type ReleaseTask = ReturnType<typeof getReleaseTasks>[number];
+const STATUS = {
+  inProgress: { label: "진행중", tone: "info" },
+  inReview: { label: "검토중", tone: "amber" },
+  released: { label: "공개완료", tone: "success" },
+} as const;
+
+const dateTime = new Intl.DateTimeFormat("ko-KR", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "Asia/Seoul",
+});
+
+function parseTime(value?: string) {
+  if (!value) return NaN;
+  return Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + "+09:00");
+}
+
+function releaseStatus(task: ReleaseTask, now: number) {
+  if (task.released || parseTime(task.scheduledAt) <= now) return "released";
+  const deadline = parseTime(task.deadline);
+  return Number.isFinite(deadline) && deadline < now ? "inReview" : "inProgress";
+}
+
+function ReleaseSettings({ task, onClose }: { task: ReleaseTask; onClose: () => void }) {
+  const [mode, setMode] = useState(task.scheduledAt ? "scheduled" : "now");
+  const [date, setDate] = useState(task.scheduledAt?.slice(0, 16) ?? "");
+  const [pending, setPending] = useState<{ scheduledAt?: string }>();
+  const [error, setError] = useState<string>();
+  const toast = useToast();
+
+  function prepare() {
+    const now = Date.now();
+    if (releaseStatus(task, now) !== "inReview") {
+      setError("이 과제는 지금 점수를 공개하거나 예약할 수 없어요.");
+      return;
+    }
+    if (mode === "scheduled" && !(parseTime(date) > Math.max(now, parseTime(task.deadline)))) {
+      setError("현재 시각과 과제 마감 이후로 공개 시각을 설정해 주세요.");
+      return;
+    }
+    setError(undefined);
+    setPending(mode === "scheduled" ? { scheduledAt: date } : {});
+  }
+
+  function save() {
+    if (!pending) return;
+    if (
+      releaseStatus(task, Date.now()) !== "inReview" ||
+      (pending.scheduledAt && !(parseTime(pending.scheduledAt) > Date.now()))
+    ) {
+      setPending(undefined);
+      setError("공개 상태가 바뀌었거나 예약 시각이 지났어요. 다시 확인해 주세요.");
+      return;
+    }
+    setScoreRelease(task.id, pending.scheduledAt ? pending : { released: true });
+    toast("success", pending.scheduledAt ? "점수 공개 시각을 저장했어요." : "점수를 공개했어요.");
+    onClose();
+  }
+
+  return (
+    <>
+      {pending === undefined && (
+        <Modal
+          open
+          title="점수 공개 설정"
+          description={task.title}
+          onClose={onClose}
+          footer={<Button onClick={prepare}>{mode === "now" ? "바로 공개" : "공개 예약"}</Button>}
+        >
+          <div className="grid gap-4">
+            <Select
+              label="공개 방식"
+              value={mode}
+              options={[
+                { value: "now", label: "바로 공개" },
+                { value: "scheduled", label: "예약 공개" },
+              ]}
+              onChange={(value) => {
+                setMode(value);
+                setError(undefined);
+              }}
+            />
+            {mode === "scheduled" && (
+              <DateTimePicker
+                label="공개 시각 (한국 시간)"
+                value={date}
+                error={error}
+                onChange={(value) => {
+                  setDate(value);
+                  setError(undefined);
+                }}
+              />
+            )}
+            {mode === "now" && error && <ErrorMessage>{error}</ErrorMessage>}
+          </div>
+        </Modal>
+      )}
+      <ConfirmModal
+        open={pending !== undefined}
+        title={pending?.scheduledAt ? "점수 공개 시각을 저장할까요?" : "점수를 바로 공개할까요?"}
+        description={pending?.scheduledAt
+          ? `${task.title} 과제의 점수를 ${dateTime.format(parseTime(pending.scheduledAt))}(한국 시간)에 공개합니다.`
+          : `${task.title} 과제의 점수를 학생에게 바로 공개합니다.`}
+        confirmLabel={pending?.scheduledAt ? "공개 시각 저장" : "점수 공개"}
+        onCancel={() => setPending(undefined)}
+        onConfirm={save}
+      />
+    </>
+  );
+}
 
 export function ScoreRelease() {
-  const navigate = useNavigate();
-  const toast = useToast();
   const [assignments] = useState(readProfessorAssignments);
   const [classes] = useState(readProfessorClasses);
-  const tasks = getReleaseTasks(assignments, classes, useProfessorMockState());
-  const [selectedId, setSelectedId] = useState(tasks.find((task) => !task.released)?.id ?? tasks[0]?.id);
-  const [mode, setMode] = useState<"now" | "scheduled">("now");
-  const [scheduledAt, setScheduledAt] = useState("");
-  const [confirmOpen, setConfirmOpen] = useState(false);
-  const pager = usePagination(tasks, 5, "", true);
-  const selected = tasks.find((task) => task.id === selectedId) ?? tasks[0];
+  const [courseId, setCourseId] = useState(classes[0]?.id);
+  const [settingsId, setSettingsId] = useState<number>();
+  const [now, setNow] = useState(Date.now);
+  const tasks = getReleaseTasks(assignments, useProfessorMockState())
+    .filter((task) => task.classId === courseId);
+  const selected = tasks.find((task) => task.id === settingsId);
+  const nextUpdate = tasks.reduce((next, task) => {
+    const deadline = parseTime(task.deadline);
+    const releaseAt = parseTime(task.scheduledAt);
+    return Math.min(
+      next,
+      deadline >= now ? deadline + 1 : Infinity,
+      releaseAt > now ? releaseAt : Infinity,
+    );
+  }, Infinity);
 
-  if (!selected) return <ProfessorLayout><EmptyState title="공개할 점수가 없어요" /></ProfessorLayout>;
-
-  const releaseNow = () => {
-    setScoreRelease(selected.id, { released: true });
-    setConfirmOpen(false);
-    toast("success", `${selected.title} 점수를 공개했어요.`);
-  };
-  const release = () => {
-    if (mode === "now") { setConfirmOpen(true); return; }
-    if (!(Date.parse(scheduledAt) > Date.now())) { toast("error", "현재 시각 이후의 공개 날짜와 시간을 선택해주세요."); return; }
-    setScoreRelease(selected.id, { scheduledAt });
-    toast("success", `${new Date(scheduledAt).toLocaleString("ko-KR")}에 공개하도록 예약했어요.`);
-  };
+  useEffect(() => {
+    if (!Number.isFinite(nextUpdate)) return;
+    const timer = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.min(Math.max(nextUpdate - Date.now(), 1), 2_147_483_647),
+    );
+    return () => window.clearTimeout(timer);
+  }, [nextUpdate, now]);
 
   return (
     <ProfessorLayout>
-      <PageHeader eyebrow="PROFESSOR · SCORE RELEASE" title="점수 공개" description="과제별 확정 상태를 확인하고 학생에게 점수를 공개하세요." />
-      <div className="grid grid-cols-[minmax(0,1fr)_480px] items-start gap-7">
-        <Card title="과제별 공개 현황" subtitle="과제를 선택해 공개 방식을 설정하세요." padding="table">
-          <DataTable
-            rows={pager.items} rowKey={(task) => task.id} selectedKey={selectedId} onRowClick={(task) => setSelectedId(task.id)}
-            columns={[
-              { key: "title", header: "과제", render: (task) => (<><strong className="block">{task.title}</strong><span className="text-sm text-fg-secondary">{task.course}</span></>) },
-              { key: "submitted", header: "제출 수", render: (task) => `${task.submitted} / ${task.total}` },
-              { key: "pending", header: "미확정", render: (task) => <Badge tone={task.pending === 0 ? "neutral" : "flag"}>{task.pending}건</Badge> },
-              { key: "status", header: "공개 상태", render: (task) => task.released ? <Badge tone="success">공개 완료</Badge> : task.scheduledAt ? <Badge tone="info">공개 예정</Badge> : <Badge tone="neutral">공개 전</Badge> },
-            ]}
-          />
-          {pager.show && <Pagination page={pager.page} pageCount={pager.pageCount} onChange={pager.setPage} summary={pager.summary} />}
+      <PageHeader eyebrow="PROFESSOR · SCORE RELEASE" title="점수 공개" />
+      <div className="grid items-start gap-6 min-[1000px]:grid-cols-[280px_minmax(0,1fr)]">
+        <Card title="수업 선택" padding="table">
+          {classes.length ? classes.map((course) => (
+            <ListRow
+              key={course.id}
+              title={course.title}
+              subtitle={course.term}
+              selected={course.id === courseId}
+              onClick={() => {
+                setCourseId(course.id);
+                setSettingsId(undefined);
+                setNow(Date.now());
+              }}
+            />
+          )) : <EmptyState title="선택할 수업이 없어요" />}
         </Card>
-
-        <Card
-          title={selected.title} subtitle={`${selected.course} · 제출 ${selected.submitted} / ${selected.total} · 미확정 ${selected.pending}건`}
-          action={selected.released ? <Badge tone="success">공개 완료</Badge> : selected.scheduledAt ? <Badge tone="info">${new Date(selected.scheduledAt).toLocaleString("ko-KR")} 공개 예정</Badge> : <Badge tone="neutral">공개 전</Badge>}
-        >
-          <h3 className="m-0 mb-3 text-base leading-6 font-bold">공개 방식</h3>
-          <RadioGroup
-            name="release-mode" value={mode} onChange={setMode}
-            options={[
-              { value: "now", label: "지금 바로 공개 — 확인 즉시 모든 학생에게 공개해요.", disabled: selected.released },
-              { value: "scheduled", label: "예약 공개 — 지정한 날짜와 시간에 자동으로 공개해요.", disabled: selected.released },
+        <Card title="과제 목록" padding="table">
+          <DataTable
+            rows={tasks}
+            rowKey={(task) => task.id}
+            selectedKey={settingsId}
+            empty={<EmptyState title={courseId ? "등록된 과제가 없어요" : "수업을 선택해 주세요"} />}
+            columns={[
+              {
+                key: "title",
+                header: "과제명",
+                render: (task) => {
+                  const status = releaseStatus(task, now);
+                  return (
+                    <div className="grid gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong className="break-words text-fg">{task.title}</strong>
+                        <Badge tone={STATUS[status].tone}>{STATUS[status].label}</Badge>
+                      </div>
+                      {task.scheduledAt && (
+                        <span className="text-sm text-fg-secondary">
+                          {status === "released" ? "공개" : "공개 예약"}{" "}
+                          {dateTime.format(parseTime(task.scheduledAt))}
+                        </span>
+                      )}
+                    </div>
+                  );
+                },
+              },
+              {
+                key: "release",
+                header: "점수 공개",
+                width: 150,
+                render: (task) => (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={releaseStatus(task, now) !== "inReview"}
+                    aria-label={`${task.title} 점수 공개 또는 예약`}
+                    onClick={() => setSettingsId(task.id)}
+                  >
+                    공개/예약
+                  </Button>
+                ),
+              },
             ]}
           />
-          {mode === "scheduled" && !selected.released && (
-            <div className="mt-2 max-w-[360px]"><DateTimePicker label="공개 날짜 및 시간" value={scheduledAt} onChange={setScheduledAt} /></div>
-          )}
-          {selected.pending > 0 && (
-            <div className="mt-5">
-              <Banner type="warning" title="미확정 제출이 있어요">
-                미확정 {selected.pending}건은 공개 시점에 자동 채점 점수로 일괄 확정돼요. FLAG 검토 중인 제출도 포함돼요.
-              </Banner>
-            </div>
-          )}
-          <div className="mt-6 flex justify-end gap-3">
-            {selected.pending > 0 && (
-              <Button variant="secondary" onClick={() => navigate(`/professor/review?${new URLSearchParams({ assignment: selected.editKey ?? "" })}`)}>미확정 검토하기</Button>
-            )}
-            <Button disabled={selected.released} onClick={release}>{selected.released ? "공개 완료" : mode === "now" ? "점수 공개" : "공개 예약"}</Button>
-          </div>
         </Card>
       </div>
-      <ConfirmModal
-        open={confirmOpen} title="점수를 지금 공개할까요?"
-        description={`${selected.title} 점수가 모든 학생에게 바로 공개돼요.\n미확정 제출은 자동 채점 점수로 확정됩니다.`}
-        confirmLabel="점수 공개" onConfirm={releaseNow} onCancel={() => setConfirmOpen(false)}
-      />
+      {selected && (
+        <ReleaseSettings
+          key={selected.id}
+          task={selected}
+          onClose={() => {
+            setSettingsId(undefined);
+            setNow(Date.now());
+          }}
+        />
+      )}
     </ProfessorLayout>
   );
 }
