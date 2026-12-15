@@ -224,6 +224,10 @@ function SubmitView({
    * 재제출이 막힌 문제도 직전 제출이 FAILED(채점 시스템 실패)면 다시 낼 수 있다.
    */
   const editable = !closed && (!latest || problem.resubmitAllowed || failed);
+  /** 문제 영역의 복사·잘라내기·우클릭 메뉴·끌기를 막는다 */
+  const blockProblemCopy = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+  };
   /** 이미 낸 적이 있는데 다시 내는 경우 */
   const isResubmit = editable && !!latest;
   /** 이력을 확인하지 못했으면 제출 가능 여부를 알 수 없어서 제출 버튼을 막는다 */
@@ -409,6 +413,14 @@ function SubmitView({
       </Banner>
 
       <div className="grid grid-cols-[5fr_7fr] items-start gap-[22px]">
+        {/* 문제 영역: 문제 설명과 예제 입출력을 복사하지 못하게 한다 (제출할 수 있는 동안) */}
+        <div
+          className={editable ? "select-none" : undefined}
+          onCopy={editable ? blockProblemCopy : undefined}
+          onCut={editable ? blockProblemCopy : undefined}
+          onContextMenu={editable ? blockProblemCopy : undefined}
+          onDragStart={editable ? blockProblemCopy : undefined}
+        >
         {/* 문제 / 제출 현황 */}
         <Card>
           <Tabs
@@ -526,11 +538,16 @@ function SubmitView({
             </div>
           )}
         </Card>
+        </div>
 
         {/* 코드 편집기 */}
         <CodeEditor
           value={code}
           readOnly={!editable}
+          blockExternalPaste
+          onPasteBlocked={() =>
+            toast("error", "다른 곳에서 복사한 글은 붙여넣을 수 없어요. 편집기 안에서 복사한 글은 붙여넣을 수 있어요.")
+          }
           onChange={(v) => {
             touched.current = true;
             setCode(v);
