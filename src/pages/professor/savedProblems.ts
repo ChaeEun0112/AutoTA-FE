@@ -1,3 +1,6 @@
+import type { InspectionPolicy } from "../../api/inspectionPolicy";
+import type { ProblemJudgeMode } from "../../api/types";
+
 export type TestCase = {
   id: number;
   input: string;
@@ -6,13 +9,6 @@ export type TestCase = {
 };
 
 export type ProblemStatus = "PUBLISHED" | "DRAFT" | "SCHEDULED";
-
-export type InspectionPolicy = {
-  mode: "deny" | "allow";
-  deniedTags: string[];
-  allowedTags: string[];
-  requiredTags: string[];
-};
 
 export type SavedProblem = {
   sampleId?: number;
@@ -29,6 +25,9 @@ export type SavedProblem = {
   status: ProblemStatus;
   publishAt?: string;
   testCases: TestCase[];
+  judgeMode?: ProblemJudgeMode;
+  publicTestCode?: string;
+  hiddenTestCode?: string;
   inspectionPolicy?: InspectionPolicy;
 };
 

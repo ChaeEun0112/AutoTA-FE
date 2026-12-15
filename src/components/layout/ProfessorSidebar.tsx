@@ -1,14 +1,12 @@
-import { PROFESSOR_NOTIFICATIONS, PROFESSOR_NOTICE_FOR_NOTIFICATION } from "../../mocks/professor";
 import { ROUTES } from "../../routes";
+import { getUser } from "../../auth/storage";
 import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, FileText, Flag, Home, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { NotificationPanel } from "../ui";
+import { Button, Card, EmptyState } from "../ui";
 import { Sidebar, type MenuItem } from "./Sidebar";
 import { SidebarHelpCard } from "./SidebarHelpCard";
 import { Topbar } from "./Topbar";
-
-import { getPendingReviews, useProfessorMockState } from "../../pages/professor/professorMockState";
 
 const ICON = { size: 24, strokeWidth: 1.75 } as const;
 const MENU: MenuItem[] = [
@@ -20,7 +18,6 @@ const MENU: MenuItem[] = [
 ];
 
 export interface ProfessorLayoutProps {
-  /** 사이드바 "채점 검토" 옆 숫자 */
   /** 상단 검색창 입력을 받을 때만 넘긴다 */
   onSearch?: (query: string) => void;
   searchPlaceholder?: string;
@@ -31,9 +28,9 @@ export interface ProfessorLayoutProps {
 export function ProfessorLayout({ onSearch, searchPlaceholder, children }: ProfessorLayoutProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const pendingCount = getPendingReviews(useProfessorMockState()).length;
+  const user = getUser();
+  const name = user?.role === "PROFESSOR" ? user.name?.trim() : undefined;
   const [bellOpen, setBellOpen] = useState(false);
-  const [notifications, setNotifications] = useState(PROFESSOR_NOTIFICATIONS);
 
   // 화면을 옮기면 알림 패널을 닫는다
   useEffect(() => setBellOpen(false), [pathname]);
@@ -59,18 +56,15 @@ export function ProfessorLayout({ onSearch, searchPlaceholder, children }: Profe
     MENU.map((m) => m.path)
       .filter((p) => pathname === p || (p !== ROUTES.professor && pathname.startsWith(`${p}/`)))
       .sort((a, b) => b.length - a.length)[0] ?? "";
-  const menuItems = MENU.map((m) =>
-    m.path === ROUTES.professorReview ? { ...m, badge: pendingCount } : m,
-  );
 
   return (
     <div className="grid min-h-screen grid-cols-[clamp(260px,19vw,384px)_minmax(0,1fr)] max-[1000px]:grid-cols-1">
       <Sidebar
         responsive
         role="professor"
-        userInitial="박"
+        userInitial={name?.slice(0, 1) || "교"}
         sectionLabel="강의 관리"
-        menuItems={menuItems}
+        menuItems={MENU}
         activePath={activePath}
         onNavigate={navigate}
         onLogout={() => navigate(ROUTES.login)} // TODO: 로그아웃 API 연결
@@ -79,30 +73,20 @@ export function ProfessorLayout({ onSearch, searchPlaceholder, children }: Profe
       <div className="min-w-0">
         <Topbar
           responsive
-          // TODO: 로그인 API 연결 후 로그인한 교수 정보로 교체
-          user={{ name: "박서연 교수", sub: "컴퓨터공학과" }}
-          hasUnread={notifications.some((n) => n.unread)}
+          user={{ name: name || "교수 계정", sub: "교수" }}
           onSearch={onSearch}
           searchPlaceholder={searchPlaceholder}
           onBellClick={() => setBellOpen((open) => !open)}
           bellOpen={bellOpen}
           popover={
-            <NotificationPanel
-              readableTimestamp
-              title="교수 알림"
-              items={notifications}
-              onReadAll={() => setNotifications((xs) => xs.map((n) => ({ ...n, unread: false })))}
-              onViewAll={() => navigate(ROUTES.professorNotices)}
-              onItemClick={(n) => {
-                setNotifications((xs) =>
-                  xs.map((x) => (x.id === n.id ? { ...x, unread: false } : x)),
-                );
-                setBellOpen(false);
-                navigate(
-                  `${ROUTES.professorNotices}?notice=${PROFESSOR_NOTICE_FOR_NOTIFICATION[n.id] ?? ""}`,
-                );
-              }}
-            />
+            <div role="dialog" aria-label="교수 알림">
+              <Card title="교수 알림">
+                <EmptyState title="표시할 알림이 없어요" />
+                <Button variant="link" onClick={() => navigate(ROUTES.professorNotices)}>
+                  전체 공지 보기
+                </Button>
+              </Card>
+            </div>
           }
         />
         <main className="flex flex-col gap-7 px-14 pt-14 max-[1000px]:px-5 max-[1000px]:pt-8 pb-[72px]">

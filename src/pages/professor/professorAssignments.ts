@@ -1,11 +1,34 @@
 import { useEffect, useState } from "react";
-import { ASSIGNMENTS, PROBLEM_DETAILS } from "../../mocks/professor";
-import { REVIEWS } from "../../mocks/professor";
-import { readProfessorClasses } from "./professorClassData";
-import type { Assignment } from "../../mocks/professor";
-import { readSavedProblems, type SavedProblem } from "./savedProblems";
+import type { AssignmentPolicies, CourseAssignment } from "../../api/professorCourseAssignmentsApi";
+import { readSavedProblems, type ProblemStatus, type SavedProblem } from "./savedProblems";
 
-export type { Assignment };
+export type Assignment = {
+  id: number;
+  classId?: string;
+  title: string;
+  deadline?: string;
+  submitted: number;
+  policies: { [Key in keyof AssignmentPolicies]: boolean | null };
+  status: ProblemStatus;
+  publishAt?: string;
+};
+
+export const ASSIGNMENT_POLICY_OPTIONS = [
+  { key: "fullscreenRequired", label: "전체화면 필수" },
+  { key: "pasteBlocked", label: "복사·붙여넣기·끌어다 놓기 차단" },
+  { key: "activityLogged", label: "제출 과정·화면 이탈 기록 수집" },
+] as const satisfies readonly { key: keyof AssignmentPolicies; label: string }[];
+
+export function formatAssignmentPolicy(enabled: boolean | null | undefined) {
+  if (enabled == null) return "미확인";
+  return enabled ? "켜짐" : "꺼짐";
+}
+
+export const DEFAULT_ASSIGNMENT_POLICIES: AssignmentPolicies = {
+  fullscreenRequired: false,
+  pasteBlocked: false,
+  activityLogged: false,
+};
 
 export const ASSIGNMENT_STATUS_LABEL = {
   SCHEDULED: "예약",
@@ -67,89 +90,45 @@ export function sortAssignments<T extends Pick<Assignment, "id" | "deadline" | "
   });
 }
 
+function savedProblemKey(problem: SavedProblem, index: number) {
+  return problem.sampleId === undefined ? "saved-" + index : "sample-" + problem.sampleId;
+}
+
 export function readEditableProblem(
   key: string,
-): { problem: SavedProblem; index?: number } | undefined {
+): { problem: SavedProblem; index: number } | undefined {
   const saved = readSavedProblems();
-  if (key.startsWith("saved-")) {
-    const index = saved.findIndex(
-      (problem, index) => !problem.sampleId && key === `saved-${index}`,
-    );
-    return index >= 0 ? { problem: saved[index], index } : undefined;
-  }
-  const sample = ASSIGNMENTS.find((item) => key === `sample-${item.id}`);
-  if (!sample) return undefined;
-  const index = saved.findIndex((problem) => problem.sampleId === sample.id);
-  if (index >= 0) return { problem: saved[index], index };
+  const index = saved.findIndex((problem, index) => savedProblemKey(problem, index) === key);
+  return index >= 0 ? { problem: saved[index], index } : undefined;
+}
 
+export function toProfessorAssignment(
+  courseId: string,
+  record: CourseAssignment,
+): Assignment & { classId: string } {
   return {
-    problem: {
-      sampleId: sample.id,
-      classId: sample.classId,
-      title: sample.title,
-      ...PROBLEM_DETAILS[sample.id],
-      resubmission: true,
-      trackLeave: false,
-      status: sample.status,
+    id: record.id,
+    classId: courseId,
+    title: record.title,
+    deadline: record.dueAt,
+    policies: {
+      fullscreenRequired: record.fullscreenRequired ?? null,
+      pasteBlocked: record.pasteBlocked ?? null,
+      activityLogged: record.activityLogged ?? null,
     },
+    status: "PUBLISHED",
+    submitted: record.problems[0]?.submittedStudentCount ?? 0,
   };
 }
 
-function readAllProfessorAssignments(): Assignment[] {
-  const samples = ASSIGNMENTS.map((item) => {
-    const editKey = `sample-${item.id}`;
-    return {
-      ...item,
-      editKey,
-      deadline: PROBLEM_DETAILS[item.id].deadline,
-      flags: REVIEWS.filter((review) => review.assignmentKey === editKey).length,
-    };
-  });
-  try {
-    const classes = readProfessorClasses();
-    const saved = readSavedProblems();
-    const fromProblem = (problem: SavedProblem) => ({
-      classId: problem.classId,
-      title: problem.title,
-
-      deadline: problem.deadline,
-      status: problem.status,
-      publishAt: problem.publishAt,
-    });
-    const updatedSamples = samples.map((item) => {
-      const edited = saved.find((problem) => problem.sampleId === item.id);
-      if (!edited) return item;
-      const fields = fromProblem(edited);
-      return { ...item, ...fields };
-    });
-    const registered = saved.flatMap((problem, index): Assignment[] =>
-      problem.sampleId
-        ? []
-        : [
-            {
-              id: ASSIGNMENTS.length + index + 1,
-              editKey: `saved-${index}`,
-              ...fromProblem(problem),
-              submitted: 0,
-              total: classes.find((course) => course.id === problem.classId)?.count ?? 60,
-              flags: 0,
-            },
-          ],
-    );
-    return [...updatedSamples, ...registered];
-  } catch {
-    return samples;
-  }
-}
-
-export function readProfessorAssignments() {
-  return readAllProfessorAssignments().filter((item) => item.status !== "DRAFT");
-}
-
 export function readProfessorDrafts(courseId: string | null) {
-  return readAllProfessorAssignments().filter(
-    (item) => item.status === "DRAFT" && (!courseId || item.classId === courseId),
-  );
+  try {
+    return readSavedProblems()
+      .map((problem, index) => ({ ...problem, editKey: savedProblemKey(problem, index) }))
+      .filter((problem) => problem.status === "DRAFT" && (!courseId || problem.classId === courseId));
+  } catch {
+    return [];
+  }
 }
 
 export function getAssignmentStatus(assignment: Assignment, now: number): AssignmentState {
