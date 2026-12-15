@@ -70,7 +70,11 @@ VITE_API_BASE_URL=http://localhost:8080
 | `/student/results/:submissionId` | 채점 결과 상세                                      |
 | `/student/notices`               | 전체 공지 (임시 데이터, `?notice=번호`로 공지 선택) |
 | `/student/guide`                 | 학생 이용 가이드 (사이드바 도움말 카드에서 이동)    |
-| `/professor`, `/admin`           | 교수 홈 및 시스템 운영 현황                         |
+| `/professor`                     | 교수 홈                                             |
+| `/professor/classes`             | 수업 관리                                           |
+| `/professor/problems`            | 문제 목록 (`/professor/problems/new`: 문제 작성)    |
+| `/professor/guide`               | 교수 이용 가이드                                    |
+| `/admin`                         | 시스템 운영 현황                                    |
 | `/components`                    | 컴포넌트 갤러리                                     |
 | `/showcase`                      | 서비스 화면 예시 (정식 화면이 나오면 교체)          |
 
@@ -79,14 +83,14 @@ VITE_API_BASE_URL=http://localhost:8080
 ```
 src/
 ├─ main.tsx                  # 진입점, 라우터, ToastProvider
-├─ features.ts               # 서버가 아직 주지 않는 기능의 화면 표시 여부 (점수, 교수 평가, 공지)
+├─ features.ts               # 기능 켜기·끄기 (점수, 교수 평가, 공지, 이탈 기록 전송, 코드 실행)와 응시 제한 기본값
 ├─ styles/
 │  └─ tailwind.css           # Tailwind 불러오기 + @theme (색, 글꼴, 둥글기, 그림자, 애니메이션)
 ├─ api/                      # 서버 연동
 │  ├─ client.ts              # 공통 요청 함수(request), 토큰 자동 첨부, 오류 문구(errorMessage)
 │  ├─ types.ts               # 공통 응답 객체와 API 응답 타입
 │  ├─ useLoad.ts             # 화면이 열릴 때 데이터를 불러오는 훅 (데이터·에러·로딩)
-│  └─ auth / courses / enrollments / problems / submissions.ts   # 기능별 호출 함수
+│  └─ auth / courses / enrollments / problems / submissions / runs / away.ts   # 기능별 호출 함수
 ├─ auth/                     # 로그인 상태
 │  ├─ storage.ts             # 토큰·사용자 저장, 삭제(로그아웃)
 │  ├─ RequireAuth.tsx        # 로그인·역할 검사 후 화면 접근 제어
@@ -94,11 +98,16 @@ src/
 ├─ pages/
 │  ├─ ComponentGallery.tsx   # 컴포넌트 갤러리
 │  ├─ auth/                  # 로그인 계열: Login, AdminLogin, ForgotPassword, ContactAdmin
+│  ├─ professor/             # 교수 화면 (일부는 서버 연동, 서버에 없는 기능은 임시 데이터)
+│  ├─ admin/                 # 관리자 화면
 │  └─ student/               # 학생 화면
 │     ├─ StudentLayout.tsx   # 학생 공통 틀 (사이드바, 상단바, 알림 패널, 로그아웃)
 │     ├─ StudentHome / StudentJoin / StudentProblems / StudentSubmit
 │     ├─ StudentResults / StudentResultDetail / StudentNotices / StudentGuide
 │     ├─ courseData.ts       # 내 수업 + 과제·문제 목록을 화면용 목록으로 합침
+│     ├─ useCodeRun.ts / RunResultPanel.tsx   # 제출 전 코드 실행 (요청, 2초 폴링, 결과 패널)
+│     ├─ useFullscreenGuard.ts / useActivityTracker.ts   # 전체 화면 풀이·이탈 기록, 제출 과정 기록
+│     ├─ examRules.ts        # 과제의 응시 제한 설정(전체 화면, 붙여넣기 차단, 과정 기록)을 화면 규칙으로 바꿈
 │     └─ format.ts           # 서버 값(상태, 판정, 시각)을 화면 표시용으로 바꾸는 함수
 └─ components/
    ├─ layout/                # 화면 뼈대: AppShell, AuthLayout, Sidebar, Topbar, PageHeader ...
@@ -170,6 +179,9 @@ import { Button, Card, ScoreDisplay } from "../components";
 - **사이드바 하이라이트**: 현재 주소와 가장 길게 일치하는 메뉴를 강조합니다. 홈은 `/student`일 때만 강조하고, 공지·이용 가이드 화면에서는 메뉴를 강조하지 않습니다.
 - **수업 참여**: 참여 코드를 입력하면 수업에 참여합니다. 잘못된 코드나 이미 참여한 수업은 입력창 아래에 안내합니다.
 - **문제 조회·제출**: `?problem=문제ID`로 문제 설명, 공개 테스트케이스, 제출 이력을 보여 주고, 마감 후이거나 재제출이 막힌 문제는 제출 버튼을 비활성화합니다. 임시 저장은 서버 API가 없어서 브라우저에 저장합니다.
+- **코드 실행**: 편집기 아래 "코드 실행"으로 제출 전에 공개 테스트케이스로 코드를 돌려 봅니다. 요청(`POST /problems/{id}/runs`) 뒤 결과를 2초마다 조회하고, 케이스별 판정·실행 시간·입력·기대 출력·내 출력·에러 메시지를 보여 줍니다. 서버가 5초에 한 번만 받아서 요청 뒤 5초 동안 버튼을 막고, 150초가 지나면 조회를 멈추고 안내합니다. 실행은 제출 이력과 성적에 남지 않고, 마감 후에도 쓸 수 있습니다. `FEATURES.run`으로 켜고 끕니다.
+- **응시 제한(과제 설정)**: 교수가 과제마다 정한 전체 화면 필수·붙여넣기 차단·과정 기록 수집 설정(`fullscreenRequired`, `pasteBlocked`, `activityLogged`)을 따릅니다. 서버가 값을 주지 않으면 `features.ts`의 `EXAM_RULES_WHEN_UNSET`을 씁니다. 전체 화면 필수 과제는 전체 화면이 아니면 문제와 편집기가 가려지고, 해제하면 배너로 알립니다. 이탈(탭 숨김·창 이탈)은 횟수와 시간을 화면에 보여 주고, 서버 전송(`FEATURES.awayReport`)은 dev 반영 확인 뒤 켭니다. 붙여넣기 차단이 켜진 과제는 편집기 밖에서 복사한 글을 붙여넣을 수 없고, 문제 영역의 복사·우클릭도 막습니다. 점수에는 반영하지 않고 교수에게 참고용으로만 보입니다.
+- **과정 기록**: 과정 기록 수집이 켜진 과제는 제출할 때 입력 시간, 입력·삭제 글자 수, 붙여넣기 시도 등 여덟 값(`activity`)을 함께 보냅니다.
 - **채점 결과**: 대기·채점 중이면 2초마다 다시 조회하고 끝나면 멈춥니다. 연결이 끊기면 4초마다 다시 시도하고, 1분이 지나도 채점 중이면 지연 안내를 보여 줍니다. 마감 후에는 비공개 케이스도 "입출력 보기"로 펼칠 수 있습니다.
 - **알림 → 공지 이동**: 상단바 알림을 누르면 읽음 처리 후 알림 패널이 닫히고 `/student/notices?notice=번호`로 이동해 해당 공지가 선택됩니다. (공지·알림 API가 없어서 현재는 숨김 상태입니다. 아래 "서버 연동 현황" 참고)
 - **공지 목록**: 한 페이지에 4개씩 보여주며 `Pagination`으로 이동합니다. 주소의 `?notice=` 값이 다른 페이지의 공지를 가리키면 그 공지가 있는 페이지로 자동 이동합니다.
@@ -177,7 +189,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 
 ## 서비스 규칙을 코드에 넣은 부분
 
-- **점수 숨김**: `ScoreDisplay`가 점수 노출을 한곳에서 처리합니다. 교수가 공개하기 전(`released=false`)에는 점수가 전달되어도 숫자를 그리지 않고 "공개 전"으로 표시합니다. 미제출이면 "—"로 표시합니다. Must 범위에서는 서버가 점수를 주지 않아서 학생 화면의 점수 칸(열, 탭)은 `features.ts`로 숨겨 둡니다.
+- **점수 숨김**: `ScoreDisplay`가 점수 노출을 한곳에서 처리합니다. 교수가 공개하기 전(`released=false`)에는 점수가 전달되어도 숫자를 그리지 않고 "공개 전"으로 표시합니다. 미제출이면 "—"로 표시합니다. 서버 PR #62(RES-05)로 점수와 공개 여부가 내려오므로 학생 화면의 점수 칸은 `features.ts`의 `score`로 켜 둡니다. dev 서버에 반영되기 전에는 값이 없어 "공개 전"으로 보입니다.
 - **비공개 테스트케이스**: 마감 전에는 비공개 케이스를 통과 개수로만 알려 주고 입력·정답은 그리지 않습니다. 마감 후에는 서버가 비공개 케이스의 입출력까지 내려 주므로 "입출력 보기"로 펼칠 수 있습니다. 공개 케이스는 항상 입력·기대 출력·실제 출력을 보여 줍니다.
 - **마감 판정**: 화면의 마감 표시는 안내용이고, 실제 마감 판정은 서버가 합니다. 서버 시각은 Asia/Seoul 기준에 오프셋이 없어서 `format.ts`의 `parseKst`로 읽습니다.
 - **FLAG**: 허용되지 않은 요소를 사용한 경우의 표시입니다. 주황색으로 보여주며, 점수는 자동으로 깎지 않습니다. 서버는 FLAG 여부만 내려줍니다.
@@ -198,44 +210,48 @@ import { Button, Card, ScoreDisplay } from "../components";
 | 내 제출 목록   | RES-01    | `/student/submit`, 채점 결과 상세 | 연동 완료 (dev 서버 확인)                   |
 | 코드 제출      | SUB-01    | `/student/submit`                 | 연동 완료 (채점 워커 연결 후 결과까지 확인) |
 | 제출 결과      | RES-02    | `/student/results/:submissionId`  | 연동 완료 (dev 서버 확인)                   |
+| 코드 실행      | SUB-08    | `/student/submit`                 | 연동 완료 (dev 서버 확인)                   |
+| 점수·공개 여부 | RES-05    | 학생 홈, 결과 목록·상세           | 코드 반영 (서버 PR #62 머지, dev 반영 확인 필요) |
+| 제출 과정 기록 | PROC-04   | `/student/submit` (제출 시 전송)  | 코드 반영 (서버 PR #57 머지, dev 반영 확인 필요) |
+| 이탈 기록      | PROC-08   | `/student/submit`                 | 코드 반영, 전송은 꺼 둠 (서버 PR #68 머지, dev 반영 확인 필요) |
 
 ### 교수
 
-교수 화면은 PR #10에서 구현했고, API 연동은 PR #18에서 진행합니다. 서버에는 아래 API가 `develop`에 있고, dev 서버로 연동을 확인했습니다.
+교수 화면은 PR #10에서 구현했고, 수업·과제·문제 API 연동은 PR #18로 머지되었습니다. 채점 검토·점수 공개 화면은 PR #29, #30으로 머지되었습니다(연동 범위는 각 PR 본문 참고). 서버에는 아래 API가 `develop`에 있고, dev 서버로 연동을 확인했습니다.
 
 | 기능             | API                                                   | 서버(`develop`) | FE 연동(PR #18)                        |
 | ---------------- | ----------------------------------------------------- | --------------- | -------------------------------------- |
-| 내 수업 목록     | `GET /courses/me`                                     | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
-| 수업 생성        | `POST /professor/courses`                             | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
-| 수업의 과제 목록 | `GET /courses/{courseId}/assignments`                 | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
-| 과제 생성        | `POST /professor/courses/{courseId}/assignments`      | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
-| 문제 등록        | `POST /professor/assignments/{assignmentId}/problems` | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
-| 문제 상세 조회   | `GET /professor/problems/{problemId}`                 | 있음            | 연동 완료 (dev 서버 확인, PR 머지 전)  |
+| 내 수업 목록     | `GET /courses/me`                                     | 있음            | 연동 완료 (dev 서버 확인)              |
+| 수업 생성        | `POST /professor/courses`                             | 있음            | 연동 완료 (dev 서버 확인)              |
+| 수업의 과제 목록 | `GET /courses/{courseId}/assignments`                 | 있음            | 연동 완료 (dev 서버 확인)              |
+| 과제 생성        | `POST /professor/courses/{courseId}/assignments`      | 있음            | 연동 완료 (dev 서버 확인)              |
+| 문제 등록        | `POST /professor/assignments/{assignmentId}/problems` | 있음            | 연동 완료 (dev 서버 확인)              |
+| 문제 상세 조회   | `GET /professor/problems/{problemId}`                 | 있음            | 연동 완료 (dev 서버 확인)              |
 
-- 서버에 없는 교수 기능(예: 채점 검토, 점수·평가)은 API가 생길 때까지 임시 데이터로 동작합니다.
-- PR #18이 머지되면 `/professor` 에서 서버의 수업 데이터를 표시하고, 교수 사이드바의 로그아웃·프로필도 로그인 정보로 연결됩니다.
+- 서버에 없는 교수 기능(예: 평가)은 API가 생길 때까지 임시 데이터로 동작합니다.
+- `/professor`에서 서버의 수업 데이터를 표시하고, 교수 사이드바의 로그아웃·프로필도 로그인 정보로 연결됩니다.
 
 ### 관리자
 
-관리자 화면은 PR #11에서 구현했고, API 연동은 PR #19에서 진행합니다.
+관리자 화면은 PR #11에서 구현했고, API 연동은 PR #19로 머지되었습니다.
 
 | 기능             | API                         | 서버                                | FE 연동(PR #19)     |
 | ---------------- | --------------------------- | ----------------------------------- | ------------------- |
-| 시스템 운영 현황 | `GET /admin/status`         | dev 서버 배포됨 (응답 지연 확인 중) | 코드 작성 (머지 전) |
-| 채점 실패 목록   | `GET /admin/judge-failures` | dev 서버 배포됨 (응답 확인)         | 코드 작성 (머지 전) |
+| 시스템 운영 현황 | `GET /admin/status`         | dev 서버 배포됨 (응답 지연 확인 중) | 연동 완료 (머지)    |
+| 채점 실패 목록   | `GET /admin/judge-failures` | dev 서버 배포됨 (응답 확인)         | 연동 완료 (머지)    |
 
-- 관리자 API는 dev 서버에 배포되어 있습니다. 채점 실패 목록은 dev 서버로 응답을 확인했고, 시스템 운영 현황은 브로커 상태에 따라 응답이 오래 걸릴 수 있어 BE 담당에게 확인을 요청한 상태입니다. PR #19 머지 후 다시 확인합니다.
+- 관리자 API는 dev 서버에 배포되어 있습니다. 채점 실패 목록은 dev 서버로 응답을 확인했고, 시스템 운영 현황은 브로커 상태에 따라 응답이 오래 걸릴 수 있어 BE 담당에게 확인을 요청한 상태입니다. BE 담당 답변을 받으면 다시 확인합니다.
 - 사용자·권한 등 서버에 없는 관리자 기능은 API가 생길 때까지 임시 데이터로 동작합니다.
 
 ### 공통 사항
 
 - 학생 홈·문제 목록·결과 목록은 내 제출 전체 목록이나 홈 요약 API가 따로 없어서, COURSE-03으로 내 수업을 받고 수업마다 PROB-03을 불러 `courseData.ts`에서 합칩니다.
 - 제출 API(SUB-01, RES-01, RES-02)는 dev 서버에 배포되어 있고, 내 제출 목록과 제출 상세 조회는 dev 서버로 확인했습니다. 채점 워커(judge-worker)는 서버에서 도커 실행 방식까지 머지되었고, AKS용 실행 방식(`feat/#50`)은 아직 배포 전입니다. 워커가 연결되지 않은 동안에는 새로 낸 제출이 대기(`PENDING`)에 머무를 수 있어서, 제출 직후 채점 결과까지 나오는지는 워커 연결 후 확인합니다.
-- **서버에 없는 기능은 숨깁니다.** 점수, 교수 평가, 공지·알림은 서버 API가 없어서 `src/features.ts`의 `FEATURES`(`score`, `review`, `notices`)로 화면에서 뺐습니다. API가 생기면 값을 `true`로 바꾸면 이전 화면이 다시 나타납니다.
+- **서버에 없거나 dev에 반영되지 않은 기능은 `src/features.ts`의 `FEATURES`로 켜고 끕니다.** 교수 평가(`review`)와 공지·알림(`notices`)은 서버 API가 없어서 꺼 두었고, 이탈 기록 전송(`awayReport`)은 dev 반영 확인 전이라 꺼 두었습니다. 점수(`score`)와 코드 실행(`run`)은 켜 두었습니다. API가 생기거나 dev에 반영되면 값을 `true`로 바꾸면 화면이 나타납니다.
 - 공지(`/student/notices`)와 이용 가이드처럼 서버가 필요 없거나 API가 없는 화면은 임시 데이터나 고정 문구로 동작합니다. 임시 데이터는 해당 화면 파일 위쪽에 있고, API로 바꿀 자리에는 `// TODO: API` 주석을 남겨 두었습니다.
-- 화면 이탈 기록(기획서 Could C8)은 서버 API가 없어 화면만 구현되어 있고, 서버에는 기록되지 않습니다.
+- 화면 이탈 기록은 서버 API(PROC-08, 서버 PR #68)가 머지되어 전송 코드(`src/api/away.ts`)가 있지만, dev 서버 반영을 확인하기 전까지 `FEATURES.awayReport`를 꺼 둡니다. 꺼져 있는 동안에도 화면의 이탈 횟수·시간은 보이지만 서버에는 기록되지 않습니다.
 - `mockProblems.ts`, `mockSubmissions.ts`는 연동 뒤 학생 화면에서 쓰지 않습니다. 정리는 따로 합니다.
-- 교수·관리자 화면과 API 연동의 진행 상황은 은아님의 PR(#10, #11, #18, #19)과 팀 노션에서 확인합니다.
+- 교수·관리자 화면과 API 연동의 진행 상황은 은아님의 PR(#10, #11, #18, #19, #29, #30)과 팀 노션에서 확인합니다.
 
 ### API 사용 규칙
 
@@ -248,7 +264,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 
 - 본인 포크(`origin`)의 기본 브랜치(`이름/main`)에서 기능별 `이름/작업이름` 브랜치를 만들어 작업합니다. 원본 레포는 `upstream`으로 등록해 둡니다. 예) `김채은/auth-api`, `김채은/student-api`
 - PR은 원본 레포의 `이름/main` ← 포크의 `이름/작업이름` 으로 올리고, 본문에 `관련 이슈: #번호`와 화면 캡처를 넣습니다. 화면 캡처는 레포에 파일로 두지 않고 PR 본문에만 첨부합니다.
-- PR이 서로 쌓여 있으면(앞 PR 위에서 이어서 작업한 경우) 앞 PR부터 순서대로 머지 커밋(Squash 아님)으로 머지합니다. 예) 컴포넌트 #5 → 로그인 계열 #6 → 학생 #7 → 로그인 API #14 → 학생 API #15
+- PR이 서로 쌓여 있으면(앞 PR 위에서 이어서 작업한 경우) 앞 PR부터 순서대로 머지 커밋(Squash 아님)으로 머지합니다. 예) 컴포넌트 #5 → 로그인 계열 #6 → 학생 #7 → 로그인 API #14 → 학생 API #15 → 붙여넣기 제한 #21 → 전체 화면 #23 → 코드 실행 #32
 - 커밋 메시지는 `feat:`, `fix:`, `refactor:`, `chore:`, `docs:`, `style:` 접두사를 씁니다.
 - 공통 컴포넌트(`src/components`) 변경은 화면 PR에 섞지 않고 별도 PR로 올립니다.
 - 토큰, 비밀번호, 서버 주소 같은 값은 코드·PR·이슈에 올리지 않습니다. `.env`는 커밋하지 않습니다.
