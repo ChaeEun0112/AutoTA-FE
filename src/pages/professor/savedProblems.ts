@@ -1,3 +1,6 @@
+import type { InspectionPolicy } from "../../api/inspectionPolicy";
+import type { ProblemJudgeMode } from "../../api/types";
+
 export type TestCase = {
   id: number;
   input: string;
@@ -5,14 +8,7 @@ export type TestCase = {
   visibility: "public" | "private";
 };
 
-export type ProblemStatus = "공개" | "초안" | "공개 예약";
-
-export type InspectionPolicy = {
-  mode: "deny" | "allow";
-  deniedTags: string[];
-  allowedTags: string[];
-  requiredTags: string[];
-};
+export type ProblemStatus = "PUBLISHED" | "DRAFT" | "SCHEDULED";
 
 export type SavedProblem = {
   sampleId?: number;
@@ -29,13 +25,27 @@ export type SavedProblem = {
   status: ProblemStatus;
   publishAt?: string;
   testCases: TestCase[];
+  judgeMode?: ProblemJudgeMode;
+  publicTestCode?: string;
+  hiddenTestCode?: string;
   inspectionPolicy?: InspectionPolicy;
 };
 
 const storageKey = "autota.professor.problems";
 
 export function readSavedProblems(): SavedProblem[] {
-  return JSON.parse(window.localStorage.getItem(storageKey) ?? "[]");
+  const legacyStatuses = { 공개: "PUBLISHED", 초안: "DRAFT", "공개 예약": "SCHEDULED" } as const;
+  type StoredProblem = Omit<SavedProblem, "status"> & {
+    status: ProblemStatus | keyof typeof legacyStatuses;
+  };
+  const problems: StoredProblem[] = JSON.parse(window.localStorage.getItem(storageKey) ?? "[]");
+  return problems.map(({ status, ...problem }) => ({
+    ...problem,
+    status:
+      status in legacyStatuses
+        ? legacyStatuses[status as keyof typeof legacyStatuses]
+        : (status as ProblemStatus),
+  }));
 }
 
 export function saveProblem(problem: SavedProblem, existingIndex?: number) {
