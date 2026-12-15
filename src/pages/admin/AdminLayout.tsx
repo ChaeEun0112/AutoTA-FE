@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Server } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { clearAuth } from "../../auth/storage";
 import { Modal, NotificationPanel, Sidebar, SidebarHelpCard, Topbar } from "../../components";
 import { ROUTES } from "../../routes";
 
@@ -44,7 +45,10 @@ export function AdminLayout({
         menuItems={MENU}
         activePath={pathname}
         onNavigate={navigate}
-        onLogout={() => navigate(ROUTES.adminLogin)}
+        onLogout={() => {
+          clearAuth();
+          navigate(ROUTES.adminLogin);
+        }}
         helpCard={<SidebarHelpCard onClick={() => setGuideOpen(true)} />}
       />
       <div className="min-w-0">
