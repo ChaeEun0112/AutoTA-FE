@@ -83,6 +83,8 @@ export interface SubmissionSummary {
   submittedAt: string;
   /** 성적 대상(마지막 제출) 여부 */
   isLatest: boolean;
+  /** 100점 만점. 점수가 공개되기 전이거나 채점이 끝나지 않았으면 null (서버 RES-05 배포 전에는 없을 수 있다) */
+  score?: number | null;
 }
 
 export interface TestcaseResult {
@@ -111,6 +113,10 @@ export interface SubmissionDetailData {
   hiddenPassed: number | null;
   hiddenTotal: number | null;
   flagged: boolean;
+  /** 100점 만점. 공개 전이거나 채점이 끝나지 않았으면 null (서버 RES-05 배포 전에는 없을 수 있다) */
+  score?: number | null;
+  /** 과제의 점수가 지금 학생에게 공개돼 있는지 (서버 RES-05 배포 전에는 없을 수 있다) */
+  scoreReleased?: boolean;
 }
 
 export interface SubmitData {
@@ -140,6 +146,8 @@ export interface MySubmissionBrief {
   passedCount: number | null;
   totalCount: number;
   submittedAt: string;
+  /** 100점 만점. 점수가 공개되기 전이거나 채점이 끝나지 않았으면 null (서버 RES-05 배포 전에는 없을 수 있다) */
+  score?: number | null;
 }
 
 export interface AssignmentProblem {
@@ -158,6 +166,10 @@ export interface AssignmentItem {
   id: number;
   title: string;
   dueAt: string;
+  /** 지금 학생에게 점수가 공개돼 있는지. 서버 RES-05 배포 전에는 내려오지 않을 수 있다 */
+  scoreReleased?: boolean;
+  /** 점수 공개 시각(한국 시간). 공개를 정한 적이 없으면 null */
+  scoreReleaseAt?: string | null;
   /** 교수만 값, 학생은 null */
   studentCount: number | null;
   problems: AssignmentProblem[];
