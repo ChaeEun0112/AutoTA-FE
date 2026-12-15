@@ -183,7 +183,6 @@ export function ReviewRoster({
 
 type ScoreActions = {
   confirm?: (change: ReviewScoreChange) => void;
-  hold?: (submissionId: number) => void;
   saving?: boolean;
 };
 
@@ -250,13 +249,6 @@ function ScoreReview({
           onChange={(event) => setReason(event.currentTarget.value)}
         />
         <div className="flex flex-wrap justify-end gap-3">
-          <Button
-            variant="secondary"
-            disabled={submissionId == null || !actions?.hold || actions.saving}
-            onClick={() => submissionId != null && actions?.hold?.(submissionId)}
-          >
-            검토 보류
-          </Button>
           <Button
             disabled={!valid || reasonMissing || !actions?.confirm || actions.saving}
             onClick={() => setConfirmOpen(true)}
