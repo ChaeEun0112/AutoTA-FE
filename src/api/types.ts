@@ -56,6 +56,7 @@ export type SubmissionApiStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED";
 export type ApiVerdict = "AC" | "WA" | "TLE" | "MLE" | "RE";
 export type ProblemJudgeMode = "STDIO" | "PYTEST";
 
+
 /** 문제 상세: 비공개 케이스는 개수(totalTestcaseCount)만 온다 */
 export interface ProblemDetailData {
   id: number;
