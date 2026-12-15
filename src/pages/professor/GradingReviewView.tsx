@@ -80,7 +80,7 @@ export function ProfessorTestcases({
 type ReviewViewProps = {
   filters?: ReactNode;
   requestError?: ReactNode;
-  problem?: ReviewProblem;
+  problem?: ReviewProblem & { dueAt?: string };
   problemTitle?: string;
   problemStatus?: ReactNode;
   emptyTitle?: string;
@@ -88,7 +88,7 @@ type ReviewViewProps = {
   students?: ReviewLoad<ReviewStudent[]>;
   studentDetails?: Partial<Record<number, ReviewStudentDetails>>;
   onSelectStudent?: (id: number) => void;
-  onConfirmScore?: (change: ReviewScoreChange) => void;
+  onAdjustScore?: (change: ReviewScoreChange) => Promise<void>;
   savingScore?: boolean;
 };
 
@@ -97,7 +97,7 @@ function ReviewWorkspace({
   students,
   studentDetails,
   onSelectStudent,
-  onConfirmScore,
+  onAdjustScore,
   savingScore,
 }: Pick<
   ReviewViewProps,
@@ -105,7 +105,7 @@ function ReviewWorkspace({
   | "students"
   | "studentDetails"
   | "onSelectStudent"
-  | "onConfirmScore"
+  | "onAdjustScore"
   | "savingScore"
 >) {
   const [selectedId, setSelectedId] = useState<number>();
@@ -126,11 +126,11 @@ function ReviewWorkspace({
         }}
       />
       <ReviewStudentPanels
-        key={student ? student.id + ":" + student.latestSubmissionId : "unselected"}
+        key={student ? `${student.id}:${student.latestSubmission?.submissionId}` : "unselected"}
         student={student}
         details={student && studentDetails?.[student.id]}
-        points={problem?.points}
-        actions={{ confirm: onConfirmScore, saving: savingScore }}
+        dueAt={problem?.dueAt}
+        actions={{ adjust: onAdjustScore, saving: savingScore }}
       />
     </div>
   );

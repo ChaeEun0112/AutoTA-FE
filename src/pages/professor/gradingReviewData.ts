@@ -1,3 +1,10 @@
+import type {
+  ProfessorScoreAdjustment,
+  ProfessorSubmissionDetail,
+  ProfessorSubmissionSummary,
+  SubmissionSuspicionLabel,
+} from "../../api/professorSubmissionsApi";
+
 export type ReviewLoad<T> =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -9,21 +16,8 @@ export type ReviewStudent = {
   id: number;
   name: string;
   studentNo: string | null;
-  latestSubmissionId: number | null;
-  autoScore: number | null;
+  latestSubmission: ProfessorSubmissionSummary["submission"];
   reviewStatus: ReviewStatus | null;
-  suspicionCodes: string[];
-  tamperSuspected: boolean | null;
-};
-
-export type ReviewSubmission = {
-  id: number;
-  code: string;
-  language: string | null;
-  result: string | null;
-  submittedAt: string | null;
-  currentScore: number | null;
-  testcases: { no: number; passed: boolean | null }[];
 };
 
 type ReviewActivity = {
@@ -40,7 +34,7 @@ type ReviewActivity = {
 export type ReviewProcess = {
   activityLogged: boolean;
   activity: ReviewActivity | null;
-  suspicionLabels: { code: string; detail: string }[];
+  suspicionLabels: SubmissionSuspicionLabel[];
   tamperSuspected: boolean | null;
 };
 
@@ -48,9 +42,9 @@ type ReviewAway = { awayMs: number; openAwayCount: number };
 
 export type ReviewStudentDetails = {
   submissionCount?: number | null;
-  submission?: ReviewLoad<ReviewSubmission | null>;
+  submission?: ReviewLoad<ProfessorSubmissionDetail | null>;
   away?: ReviewLoad<ReviewAway | null>;
   process?: ReviewLoad<{ submissionId: number; data: ReviewProcess } | null>;
 };
 
-export type ReviewScoreChange = { submissionId: number; score: number; reason: string };
+export type ReviewScoreChange = ProfessorScoreAdjustment & { submissionId: number };

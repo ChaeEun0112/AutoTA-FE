@@ -1,5 +1,8 @@
 import { Search } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, errorMessage } from "../../api/client";
+import { parseAssignmentDueAt } from "../../api/professorCourseAssignmentsApi";
+import type { ProfessorSubmissionDetail } from "../../api/professorSubmissionsApi";
 import {
   Badge,
   Banner,
@@ -11,6 +14,7 @@ import {
   ListRow,
   MetaStats,
   Skeleton,
+  useToast,
   type Tone,
 } from "../../components";
 import type {
@@ -26,6 +30,13 @@ const STATUS: Record<ReviewStatus, { label: string; tone: Tone }> = {
   PENDING: { label: "검토 대기", tone: "neutral" },
   HELD: { label: "보류", tone: "amber" },
   CONFIRMED: { label: "확정", tone: "success" },
+};
+
+const JUDGE_STATUS = {
+  PENDING: "채점 대기",
+  RUNNING: "채점 중",
+  DONE: "채점 완료",
+  FAILED: "채점 실패",
 };
 
 const SUSPICION_LABELS = new Map<string, string>([
@@ -116,8 +127,10 @@ export function ReviewRoster({
       {rows.length > 0 && (
         <div className="border-b border-border px-[30px] pb-4">
           <FormField
-            label="이름 또는 학번 검색"
+            label="학생 이름 또는 학번 검색"
+            hideLabel
             type="search"
+            placeholder="이름 또는 학번 검색"
             icon={<Search size={24} strokeWidth={1.75} aria-hidden />}
             value={query}
             onChange={(event) => {
@@ -149,27 +162,30 @@ export function ReviewRoster({
         >
           {matches.map((student) => {
             const status = student.reviewStatus && STATUS[student.reviewStatus];
+            const submission = student.latestSubmission;
             return (
               <ListRow
                 key={student.id}
                 title={student.name}
                 subtitle={student.studentNo ?? undefined}
                 selected={student.id === selectedId}
+                keyboardNavigation
                 onClick={() => onSelect(student.id)}
                 trailing={
                   <div className="flex flex-wrap items-center justify-end gap-2">
-                    {student.latestSubmissionId === null ? (
+                    {submission === null ? (
                       <Badge>미제출</Badge>
                     ) : (
                       <>
-                        <span className="text-sm">{formatValue(student.autoScore, "점")}</span>
+                        <span className="text-sm">{formatTime(submission.submittedAt)}</span>
+                        <span className="text-sm">{formatValue(submission.autoScore, "점")}</span>
                         {status && <Badge tone={status.tone}>{status.label}</Badge>}
                       </>
                     )}
-                    {student.suspicionCodes.map((code) => (
+                    {submission?.suspicionLabels.map(({ code }) => (
                       <Badge key={code} tone="flag">{formatSuspicionLabel(code)}</Badge>
                     ))}
-                    {student.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
+                    {submission?.tamperSuspected === true && <Badge tone="danger">변조 의심</Badge>}
                   </div>
                 }
               />
@@ -182,37 +198,81 @@ export function ReviewRoster({
 }
 
 type ScoreActions = {
-  confirm?: (change: ReviewScoreChange) => void;
+  adjust?: (change: ReviewScoreChange) => Promise<void>;
   saving?: boolean;
 };
 
 function ScoreReview({
   student,
+  autoScore,
   currentScore,
-  points,
+  adjustments,
+  submissionStatus,
+  dueAt,
   actions,
 }: {
   student?: ReviewStudent;
+  autoScore?: number | null;
   currentScore?: number | null;
-  points?: number | null;
+  adjustments?: ProfessorSubmissionDetail["adjustments"];
+  submissionStatus?: ProfessorSubmissionDetail["status"];
+  dueAt?: string;
   actions?: ScoreActions;
 }) {
   const [input, setInput] = useState<string>();
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const baseline = student?.autoScore;
-  const submissionId = student?.latestSubmissionId;
+  const [fieldErrors, setFieldErrors] = useState<{ score?: string; reason?: string }>({});
+  const [saveError, setSaveError] = useState<string>();
+  const [now, setNow] = useState(Date.now);
+  const toast = useToast();
+  const deadline = dueAt ? parseAssignmentDueAt(dueAt) : NaN;
+  const baseline = autoScore;
+  const submissionId = student?.latestSubmission?.submissionId;
   const raw = input ?? String(currentScore ?? baseline ?? "");
-  const score = raw.trim() ? Number(raw) : NaN;
-  const canEdit = submissionId != null && baseline != null && points != null;
-  const valid = canEdit && Number.isFinite(score) && score >= 0 && score <= points;
-  const changed = valid && score !== (currentScore ?? baseline);
-  const delta = valid && baseline != null ? score - baseline : null;
-  const rangeError = canEdit && input !== undefined && !valid
-    ? "0점부터 " + points + "점까지 입력해 주세요."
+  const score = Number(raw.trim());
+  const canEdit = submissionId != null && baseline != null && submissionStatus === "DONE" &&
+    now > deadline && !!actions?.adjust;
+  const validScore = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw.trim()) && score <= 100;
+  const trimmedReason = reason.trim();
+  const canSave = canEdit && validScore && trimmedReason.length > 0 && trimmedReason.length <= 500 &&
+    !actions?.saving;
+  const delta = validScore && baseline != null ? Math.round((score - baseline) * 100) / 100 : null;
+  const rangeError = input !== undefined && !validScore
+    ? "0점부터 100점까지 소수 둘째 자리 이내로 입력해 주세요."
     : undefined;
-  const reasonMissing = changed && !reason.trim();
   const status = student?.reviewStatus && STATUS[student.reviewStatus];
+  const unavailable = submissionId == null ? undefined : !submissionStatus || !Number.isFinite(deadline)
+    ? "제출 상세와 마감 시각을 확인한 뒤 점수를 조정할 수 있어요."
+    : now <= deadline ? "과제 마감 후에 점수를 조정할 수 있어요."
+    : submissionStatus !== "DONE" ? "채점이 완료된 제출만 점수를 조정할 수 있어요." : undefined;
+
+  useEffect(() => {
+    if (!Number.isFinite(deadline) || now > deadline) return;
+    const delay = Math.min(Math.max(deadline - Date.now() + 1, 1), 2_147_483_647);
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [deadline, now]);
+
+  async function saveAdjustment() {
+    if (!canSave || Date.now() <= deadline || submissionId == null || !actions?.adjust) return;
+    setSaveError(undefined);
+    setFieldErrors({});
+    try {
+      await actions.adjust({ submissionId, score, reason: trimmedReason });
+      setInput(undefined);
+      setReason("");
+      setConfirmOpen(false);
+      toast("success", "조정 점수를 저장했어요.");
+    } catch (error) {
+      const errors = error instanceof ApiError ? error.errors : null;
+      const scoreError = errors?.find(({ field }) => field === "score")?.reason;
+      const reasonError = errors?.find(({ field }) => field === "reason")?.reason;
+      setFieldErrors({ score: scoreError, reason: reasonError });
+      const fieldMessage = [scoreError, reasonError].filter(Boolean).join(" ");
+      setSaveError(fieldMessage || errorMessage(error, "조정 점수를 저장하지 못했어요."));
+    }
+  }
 
   return (
     <Card
@@ -220,22 +280,23 @@ function ScoreReview({
       action={status ? <Badge tone={status.tone}>{status.label}</Badge> : undefined}
     >
       <div className="grid gap-4">
-        {student?.latestSubmissionId === null && (
+        {student?.latestSubmission === null && (
           <p className="m-0 text-sm text-fg-secondary">미제출 학생은 조정할 점수가 없어요.</p>
         )}
+        {unavailable && <p className="m-0 text-sm text-fg-secondary">{unavailable}</p>}
         <div className="grid gap-4 min-[1000px]:grid-cols-2">
           <FormField label="자동 채점 점수" value={formatValue(baseline, "점")} readOnly />
           <FormField
             label="조정 후 점수"
-            type="number"
-            min={0}
-            max={points ?? undefined}
-            step="any"
+            inputMode="decimal"
             value={raw}
             placeholder="—"
             disabled={!canEdit || actions?.saving}
-            error={rangeError}
-            onChange={(event) => setInput(event.currentTarget.value)}
+            error={fieldErrors.score ?? rangeError}
+            onChange={(event) => {
+              setInput(event.currentTarget.value);
+              setFieldErrors((current) => ({ ...current, score: undefined }));
+            }}
           />
         </div>
         <p className="m-0 text-sm text-fg-secondary" aria-live="polite">
@@ -244,31 +305,59 @@ function ScoreReview({
         <FormField
           label="점수 조정 사유"
           multiline
+          maxLength={500}
           value={reason}
+          error={fieldErrors.reason}
           disabled={!canEdit || actions?.saving}
-          onChange={(event) => setReason(event.currentTarget.value)}
+          onChange={(event) => {
+            setReason(event.currentTarget.value);
+            setFieldErrors((current) => ({ ...current, reason: undefined }));
+          }}
         />
         <div className="flex flex-wrap justify-end gap-3">
           <Button
-            disabled={!valid || reasonMissing || !actions?.confirm || actions.saving}
-            onClick={() => setConfirmOpen(true)}
+            disabled={!canSave}
+            loading={actions?.saving}
+            onClick={() => {
+              setSaveError(undefined);
+              setConfirmOpen(true);
+            }}
           >
-            점수 확정
+            조정 점수 저장
           </Button>
         </div>
+        {adjustments?.length ? (
+          <div className="grid gap-3 border-t border-border pt-4">
+            <h3 className="m-0 text-base font-bold text-fg">점수 조정 이력</h3>
+            <ol className="m-0 grid list-none gap-3 p-0">
+              {adjustments.map(({ beforeScore, afterScore, reason, adjustedAt }, index) => (
+                <li key={`${adjustedAt}-${index}`} className="rounded-lg bg-bg p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <strong className="text-fg">
+                      {formatValue(beforeScore, "점")} → {formatValue(afterScore, "점")}
+                    </strong>
+                    <span className="text-fg-secondary">{formatTime(adjustedAt)}</span>
+                  </div>
+                  <p className="m-0 mt-2 whitespace-pre-wrap break-words text-sm text-fg-secondary">
+                    {reason}
+                  </p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
       </div>
       <ConfirmModal
         open={confirmOpen}
-        title="점수를 확정할까요?"
-        description={student?.name + " 학생의 점수를 " + formatValue(score, "점") + "으로 확정합니다."}
-        confirmLabel="점수 확정"
+        role="dialog"
+        title="조정 점수를 저장할까요?"
+        description={`${student?.name ?? ""} 학생의 조정 점수 ${formatValue(score, "점")}을 저장합니다.`}
+        confirmLabel="저장"
         loading={actions?.saving}
+        cancelDisabled={actions?.saving}
+        error={saveError}
         onCancel={() => setConfirmOpen(false)}
-        onConfirm={() => {
-          if (!valid || reasonMissing || submissionId == null) return;
-          actions?.confirm?.({ submissionId, score, reason: reason.trim() });
-          setConfirmOpen(false);
-        }}
+        onConfirm={() => void saveAdjustment()}
       />
     </Card>
   );
@@ -277,15 +366,16 @@ function ScoreReview({
 export function ReviewStudentPanels({
   student,
   details,
-  points,
+  dueAt,
   actions,
 }: {
   student?: ReviewStudent;
   details?: ReviewStudentDetails;
-  points?: number | null;
+  dueAt?: string;
   actions?: ScoreActions;
 }) {
-  const latestId = student?.latestSubmissionId;
+  const latest = student?.latestSubmission;
+  const latestId = latest?.submissionId;
   const submission =
     latestId != null && details?.submission?.status === "ready" &&
     details.submission.data?.id === latestId ? details.submission.data : undefined;
@@ -294,9 +384,19 @@ export function ReviewStudentPanels({
     latestId != null && details?.process?.status === "ready" &&
     details.process.data?.submissionId === latestId ? details.process.data.data : undefined;
   const activity = process?.activityLogged ? process.activity : null;
-  const missing = !student ? "검토할 학생을 선택해 주세요." : latestId === null
+  const suspicionLabels = process?.suspicionLabels ?? latest?.suspicionLabels ?? [];
+  const tamperSuspected = process ? process.tamperSuspected : latest?.tamperSuspected;
+  const judge = submission ?? latest;
+  const judgeResult = judge ? judge.verdict ?? JUDGE_STATUS[judge.status] : "—";
+  const passedCount = submission
+    ? submission.status === "DONE" && submission.testcases.length > 0
+      ? submission.testcases.filter(({ verdict }) => verdict === "AC").length
+      : null
+    : latest?.passedCount;
+  const testcaseCount = submission ? submission.testcases.length : latest?.totalCount;
+  const missing = !student ? "검토할 학생을 선택해 주세요." : latest === null
     ? "아직 제출한 답안이 없어요."
-    : "표시할 제출 정보가 없어요.";
+    : "표시할 제출 코드가 없어요.";
   const processMessage = latestId == null ? missing : !process
     ? "표시할 과정 기록이 없어요."
     : !process.activityLogged
@@ -306,23 +406,55 @@ export function ReviewStudentPanels({
   return (
     <>
       <Card title="학생 제출 답안" subtitle={student?.name}>
+        {(latest || submission) && (
+          <MetaStats
+            items={[
+              { label: "자동 채점 결과", value: judgeResult },
+              ...(passedCount != null
+                ? [{ label: "테스트케이스 통과", value: `${passedCount} / ${testcaseCount}` }]
+                : []),
+              ...(submission ? [
+                { label: "실행 시간", value: formatValue(submission.executionTimeMs, " ms") },
+                { label: "메모리", value: formatValue(submission.memoryKb, " KB") },
+              ] : []),
+            ]}
+          />
+        )}
         {submission ? (
-          <div className="grid gap-4">
-            <MetaStats
-              items={[
-                { label: "언어", value: submission.language ?? "—" },
-                { label: "자동 채점 결과", value: submission.result ?? "—" },
-              ]}
-            />
-            <ReadOnlyCodeEditor value={submission.code} language={submission.language} />
+          <div className="mt-4 grid gap-4">
+            <ReadOnlyCodeEditor value={submission.code} language="Python" />
             <h3 className="m-0 text-base font-bold text-fg">테스트케이스 결과</h3>
             {submission.testcases.length > 0 ? (
-              <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
-                {submission.testcases.map(({ no, passed }) => (
-                  <li key={no}>
-                    <Badge tone={passed === true ? "success" : passed === false ? "danger" : "neutral"}>
-                      {no}번 {passed === true ? "통과" : passed === false ? "실패" : "미채점"}
-                    </Badge>
+              <ul className="m-0 grid list-none gap-2 p-0">
+                {submission.testcases.map((testcase) => (
+                  <li key={testcase.no}>
+                    <details className="rounded-lg border border-border px-3 py-2">
+                      <summary className="cursor-pointer text-sm text-fg">
+                        <span className="ml-1 mr-2 font-bold">{testcase.no}번</span>
+                        <Badge tone={testcase.verdict === "AC" ? "success" : "danger"}>
+                          {testcase.verdict === "AC" ? "통과" : `실패 (${testcase.verdict})`}
+                        </Badge>
+                        <span className="ml-2 text-fg-secondary">
+                          {testcase.isPublic ? "공개" : "비공개"} · {formatValue(testcase.timeMs, " ms")}
+                        </span>
+                      </summary>
+                      <dl className="m-0 mt-3 grid gap-3">
+                        {[
+                          ["입력", testcase.input],
+                          ["기대 출력", testcase.expectedOutput],
+                          ["실제 출력", testcase.actualOutput],
+                        ].map(([label, value]) => (
+                          <div key={label} className="min-w-0 rounded-lg bg-bg p-3">
+                            <dt className="text-sm font-bold text-fg">{label}</dt>
+                            <dd className="m-0 mt-1">
+                              <pre className="m-0 overflow-auto whitespace-pre-wrap break-words text-sm text-fg-secondary">
+                                {value}
+                              </pre>
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
                   </li>
                 ))}
               </ul>
@@ -340,9 +472,13 @@ export function ReviewStudentPanels({
           items={[
             {
               label: "제출 횟수",
-              value: formatValue(latestId === null ? 0 : details?.submissionCount, "회"),
+              value: formatValue(latest === null ? 0 : details?.submissionCount, "회"),
             },
-            { label: "최종 제출 시각", value: formatTime(submission?.submittedAt) },
+            {
+              label: "최종 제출 시각",
+              value: formatTime(submission?.submittedAt ?? latest?.submittedAt),
+            },
+            ...(submission ? [{ label: "채점 완료 시각", value: formatTime(submission.judgedAt) }] : []),
           ]}
         />
         <div className="grid gap-2 border-t border-border pt-4">
@@ -386,27 +522,33 @@ export function ReviewStudentPanels({
 
       <Card title="의심 라벨 및 변조 의심">
         <div className="grid gap-3">
-          {process?.suspicionLabels.map(({ code, detail }) => (
+          {suspicionLabels.map(({ code, detail }) => (
             <div key={code} className="flex flex-wrap items-center gap-2">
               <Badge tone="flag">{formatSuspicionLabel(code)}</Badge>
               <p className="m-0 text-sm text-fg-secondary">{detail}</p>
             </div>
           ))}
-          {process?.tamperSuspected === true && (
+          {tamperSuspected === true && (
             <Banner type="warning" title="변조 의심">
               pytest에서 반드시 실패해야 하는 테스트를 통과했어요.
             </Banner>
           )}
-          {!process?.suspicionLabels.length && process?.tamperSuspected !== true && (
-            <SectionMessage empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."} />
+          {suspicionLabels.length === 0 && tamperSuspected !== true && (
+            <SectionMessage
+              state={latestId == null ? undefined : details?.process}
+              empty={process ? "표시할 의심 라벨이 없어요." : "표시할 정보가 없어요."}
+            />
           )}
         </div>
       </Card>
 
       <ScoreReview
         student={student}
-        currentScore={submission?.currentScore}
-        points={points}
+        autoScore={submission ? submission.autoScore : latest?.autoScore}
+        currentScore={submission ? submission.finalScore : latest?.finalScore}
+        adjustments={submission?.adjustments}
+        submissionStatus={submission?.status}
+        dueAt={dueAt}
         actions={actions}
       />
     </>
