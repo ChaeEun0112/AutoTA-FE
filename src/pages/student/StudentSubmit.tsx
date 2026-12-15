@@ -677,8 +677,8 @@ function SubmitView({
                   : locked
                     ? "전체 화면에서 작성할 수 있어요"
                     : saved
-                    ? "저장됨"
-                    : "수정됨"}
+                      ? "저장됨"
+                      : "수정됨"}
               </span>
               <span className="flex items-center gap-4">
                 {editable && watching && (

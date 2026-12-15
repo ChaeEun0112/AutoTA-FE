@@ -20,8 +20,9 @@ export interface Problem {
   /** 마감이 지났는지 (화면 안내용, 판정은 서버가 한다) */
   closed: boolean;
   status: UiStatus;
-  /** Must 범위에는 점수가 없다 */
+  /** 100점 만점. 점수가 공개되기 전이거나 채점 전이면 null */
   score: number | null;
+  /** 과제의 점수가 지금 학생에게 공개돼 있는지 */
   released: boolean;
   canResubmit: boolean;
 }
@@ -94,8 +95,8 @@ export async function loadStudentCourseData() {
           due: dueLabel(a.dueAt),
           closed: isClosed(a.dueAt),
           status: my ? toUiStatus(my.status) : "NONE",
-          score: null,
-          released: false,
+          score: a.scoreReleased ? (my?.score ?? null) : null,
+          released: a.scoreReleased ?? false,
           canResubmit: p.resubmitAllowed,
         });
         if (my) {
@@ -111,8 +112,8 @@ export async function loadStudentCourseData() {
                 my.verdict && my.verdict !== "SKIPPED" ? my.verdict : null,
               passed: my.passedCount,
               total: my.totalCount,
-              score: null,
-              released: false,
+              score: a.scoreReleased ? (my.score ?? null) : null,
+              released: a.scoreReleased ?? false,
               stage:
                 my.status === "DONE"
                   ? "REVIEWING"

@@ -22,6 +22,7 @@ import type {
   TestcaseResult,
 } from "../../api/types";
 import { useLoad } from "../../api/useLoad";
+import { FEATURES } from "../../features";
 import { formatDateTime, isClosed, parseKst } from "./format";
 
 /** 채점이 끝날 때까지 서버에 다시 물어보는 간격 (RES-02: 2초) */
@@ -313,10 +314,31 @@ function Summary({
         </div>
       </div>
 
-      <div className="self-center text-right">
-        <div className={label}>테스트 결과</div>
-        <div className="mt-2 text-[28px] leading-9 font-bold">
-          {done ? `${passed} / ${total} 통과` : "—"}
+      <div className="flex items-center gap-10 self-center text-right">
+        {FEATURES.score && (
+          <div>
+            <div className={label}>점수</div>
+            <div className="mt-2 text-[28px] leading-9 font-bold">
+              {!done ? (
+                "—"
+              ) : detail.scoreReleased && detail.score != null ? (
+                <>
+                  {detail.score}
+                  <small className="ml-1 text-base font-normal text-fg-secondary">
+                    / 100
+                  </small>
+                </>
+              ) : (
+                <span className="text-flag-fg">공개 전</span>
+              )}
+            </div>
+          </div>
+        )}
+        <div>
+          <div className={label}>테스트 결과</div>
+          <div className="mt-2 text-[28px] leading-9 font-bold">
+            {done ? `${passed} / ${total} 통과` : "—"}
+          </div>
         </div>
       </div>
     </section>

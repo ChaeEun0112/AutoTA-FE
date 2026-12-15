@@ -51,7 +51,10 @@ export async function request<T>(
 
   if (!body || !body.success) {
     const f = body as ApiFailure | null;
-    if (f && SESSION_EXPIRED.includes(f.code)) {
+    // 요청에 쓴 토큰이 지금 저장된 토큰과 같을 때만 세션 만료로 처리한다.
+    // (다른 탭에서 다시 로그인한 뒤 이전 요청의 만료 응답이 늦게 와도 새 세션을 지우지 않는다)
+    const sameSession = token !== null && token === getToken();
+    if (f && SESSION_EXPIRED.includes(f.code) && sameSession) {
       clearAuth();
       window.location.assign(
         window.location.pathname.startsWith("/admin")
