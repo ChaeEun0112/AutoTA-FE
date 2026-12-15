@@ -187,3 +187,38 @@ export interface AssignmentItem {
   studentCount: number | null;
   problems: AssignmentProblem[];
 }
+
+/* ===== 코드 실행 (SUB-08) ===== */
+/** 코드 실행 접수 응답. id로 결과를 조회한다. 공개 테스트케이스가 없는 문제만 바로 DONE이다 */
+export interface RunData {
+  id: number;
+  problemId: number;
+  status: SubmissionApiStatus;
+  requestedAt: string;
+}
+
+/** 코드 실행의 케이스별 결과 (공개 케이스만). SKIPPED면 timeMs·actualOutput이 null이다 */
+export interface RunTestcase {
+  no: number;
+  verdict: ApiVerdict;
+  timeMs: number | null;
+  input: string;
+  expectedOutput: string;
+  /** 실제 표준 출력. 1KB까지만 온다 */
+  actualOutput: string | null;
+  /** 표준 에러의 마지막 4KB (Python traceback). 에러 출력이 없으면 null */
+  errorMessage: string | null;
+}
+
+/**
+ * 코드 실행 결과. status가 PENDING·RUNNING이면 2초 간격으로 다시 조회한다.
+ * testcases는 끝나기 전이거나 FAILED면 빈 배열이다. FAILED는 실행 시스템의 실패이고 학생 코드의 에러가 아니다.
+ */
+export interface RunDetailData {
+  id: number;
+  problemId: number;
+  status: SubmissionApiStatus;
+  requestedAt: string;
+  finishedAt: string | null;
+  testcases: RunTestcase[];
+}

@@ -5,6 +5,7 @@ import {
   Clock,
   History,
   Maximize2,
+  Play,
 } from "lucide-react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -39,7 +40,9 @@ import {
   submissionLabel,
   toUiStatus,
 } from "./format";
+import { RunResultPanel } from "./RunResultPanel";
 import { useActivityTracker } from "./useActivityTracker";
+import { useCodeRun } from "./useCodeRun";
 import { formatAway, useFullscreenGuard } from "./useFullscreenGuard";
 
 /** 문장 안에 끼워 넣는 작은 코드 표시 */
@@ -232,6 +235,8 @@ function SubmitView({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const tracker = useActivityTracker();
+  /** 제출 전 코드 실행 (SUB-08). 제출 이력·성적에 남지 않는다 */
+  const codeRun = useCodeRun(problem.id);
 
   const userId = getUser()?.id ?? null;
   /** 이력 조회에 실패하면 이미 제출했는지 알 수 없다 */
@@ -640,6 +645,8 @@ function SubmitView({
         )}
         </div>
 
+        {/* 오른쪽: 코드 편집기와 실행 결과 */}
+        <div className="grid gap-[22px]">
         {/* 코드 편집기: 전체 화면이 아니면 잠그고 안내를 덮어 보여 준다 */}
         <div className="relative">
         <CodeEditor
@@ -694,6 +701,34 @@ function SubmitView({
               <Button onClick={guard.enter}>전체 화면으로 풀기</Button>
             </div>
           </div>
+        )}
+        </div>
+
+        {/* 코드 실행: 공개 테스트케이스로 돌려 본다. 마감 후에도 쓸 수 있다 */}
+        {FEATURES.run && (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-[13px] leading-5 text-fg-secondary">
+                제출하기 전에 공개 테스트케이스로 실행해 볼 수 있어요.
+              </span>
+              <Button
+                variant="secondary"
+                onClick={() => void codeRun.run(code)}
+                disabled={
+                  !code.trim() || locked || codeRun.busy || codeRun.cooling
+                }
+                loading={codeRun.busy}
+                icon={<Play size={18} strokeWidth={1.75} aria-hidden />}
+              >
+                코드 실행
+              </Button>
+            </div>
+            <RunResultPanel
+              phase={codeRun.phase}
+              result={codeRun.result}
+              error={codeRun.error}
+            />
+          </>
         )}
         </div>
       </div>

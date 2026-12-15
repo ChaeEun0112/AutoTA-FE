@@ -14,6 +14,11 @@ export const FEATURES = {
    * 서버에 구현되어 dev에 배포되면 true로 바꾼다.
    */
   awayReport: false,
+  /**
+   * 제출 전 코드 실행 (POST /problems/{id}/runs, GET /runs/me/{id}, SUB-08).
+   * 서버 PR #66이 develop에 머지되었다. 개발 서버에 배포되기 전에는 false로 두면 실행 버튼이 보이지 않는다.
+   */
+  run: true,
 } as const;
 
 /**
