@@ -119,6 +119,25 @@ export interface SubmissionDetailData {
   scoreReleased?: boolean;
 }
 
+/** 과정 기록(PROC-04). 과정 기록 수집을 켠 과제의 제출에 함께 보낸다. 서버가 여덟 값을 모두 요구한다 */
+export interface SubmitActivity {
+  /** 문제 화면을 연 시각 (ISO-8601) */
+  openedAt: string;
+  /** 입력이 있었던 시간 합 (ms) */
+  activeMs: number;
+  /** 타이핑으로 넣은 글자 수 */
+  insertedChars: number;
+  deletedChars: number;
+  /** 한 번의 입력으로 들어온 최대 글자 수 */
+  maxInsertChars: number;
+  /** 붙여넣기·끌어다 놓기 시도 횟수 (막힌 것 포함) */
+  pasteAttempts: number;
+  /** 붙여넣기로 실제 들어간 글자 수 */
+  pastedChars: number;
+  /** 제출하는 코드의 글자 수 */
+  finalCodeLength: number;
+}
+
 export interface SubmitData {
   id: number;
   problemId: number;
@@ -166,6 +185,12 @@ export interface AssignmentItem {
   id: number;
   title: string;
   dueAt: string;
+  /** 전체화면 필수. 서버(#52) 배포 전에는 내려오지 않을 수 있다 */
+  fullscreenRequired?: boolean;
+  /** 붙여넣기 차단. 서버(#52) 배포 전에는 내려오지 않을 수 있다 */
+  pasteBlocked?: boolean;
+  /** 과정 기록 수집(이탈 기록 저장). 서버(#52) 배포 전에는 내려오지 않을 수 있다 */
+  activityLogged?: boolean;
   /** 지금 학생에게 점수가 공개돼 있는지. 서버 RES-05 배포 전에는 내려오지 않을 수 있다 */
   scoreReleased?: boolean;
   /** 점수 공개 시각(한국 시간). 공개를 정한 적이 없으면 null */
@@ -173,4 +198,39 @@ export interface AssignmentItem {
   /** 교수만 값, 학생은 null */
   studentCount: number | null;
   problems: AssignmentProblem[];
+}
+
+/* ===== 코드 실행 (SUB-08) ===== */
+/** 코드 실행 접수 응답. id로 결과를 조회한다. 공개 테스트케이스가 없는 문제만 바로 DONE이다 */
+export interface RunData {
+  id: number;
+  problemId: number;
+  status: SubmissionApiStatus;
+  requestedAt: string;
+}
+
+/** 코드 실행의 케이스별 결과 (공개 케이스만). SKIPPED면 timeMs·actualOutput이 null이다 */
+export interface RunTestcase {
+  no: number;
+  verdict: ApiVerdict;
+  timeMs: number | null;
+  input: string;
+  expectedOutput: string;
+  /** 실제 표준 출력. 1KB까지만 온다 */
+  actualOutput: string | null;
+  /** 표준 에러의 마지막 4KB (Python traceback). 에러 출력이 없으면 null */
+  errorMessage: string | null;
+}
+
+/**
+ * 코드 실행 결과. status가 PENDING·RUNNING이면 2초 간격으로 다시 조회한다.
+ * testcases는 끝나기 전이거나 FAILED면 빈 배열이다. FAILED는 실행 시스템의 실패이고 학생 코드의 에러가 아니다.
+ */
+export interface RunDetailData {
+  id: number;
+  problemId: number;
+  status: SubmissionApiStatus;
+  requestedAt: string;
+  finishedAt: string | null;
+  testcases: RunTestcase[];
 }

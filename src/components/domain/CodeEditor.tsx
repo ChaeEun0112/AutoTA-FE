@@ -24,6 +24,8 @@ export interface CodeEditorProps {
   blockExternalPaste?: boolean;
   /** 붙여넣기·끌어놓기를 막았을 때 호출 (예: 안내 토스트) */
   onPasteBlocked?: () => void;
+  /** 붙여넣기·끌어놓기를 시도할 때마다 호출한다. 막은 경우는 blocked가 true (과정 기록 수집용) */
+  onPasteAttempt?: (info: { chars: number; blocked: boolean }) => void;
 }
 /** 줄바꿈 표기(\r\n)가 달라도 같은 글로 비교한다 */
 const norm = (s: string) => s.replace(/\r\n/g, "\n");
@@ -40,6 +42,7 @@ export function CodeEditor({
   footer,
   blockExternalPaste,
   onPasteBlocked,
+  onPasteAttempt,
 }: CodeEditorProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   /** 편집기 안에서 마지막으로 복사·잘라낸·끌기 시작한 글 (화면에 다시 그릴 필요가 없어 ref) */
@@ -55,8 +58,12 @@ export function CodeEditor({
     text: string,
     known: string,
   ) => {
-    if (!blockExternalPaste || readOnly || !text) return;
-    if (known && norm(text) === norm(known)) return; // 편집기 안에서 온 글
+    if (readOnly || !text) return;
+    // 편집기 안에서 온 글은 차단이 켜져 있어도 막지 않는다
+    const blocked =
+      !!blockExternalPaste && !(known && norm(text) === norm(known));
+    onPasteAttempt?.({ chars: norm(text).length, blocked });
+    if (!blocked) return;
     e.preventDefault();
     onPasteBlocked?.();
   };

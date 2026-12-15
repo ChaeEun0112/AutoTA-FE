@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AwayType } from "../../api/away";
 
 /** 이탈 종류: 전체 화면을 풀었음 / 다른 탭·창으로 벗어났음 */
 export type AwayKind = "fullscreen" | "visibility";
@@ -21,6 +22,8 @@ export function useFullscreenGuard(
   enabled: boolean,
   /** 이탈했다가 돌아왔을 때 호출 (예: 안내 토스트) */
   onReturn?: (r: AwayRecord) => void,
+  /** 서버에 이탈·복귀를 알릴 때 쓴다 (PROC-08). 주지 않으면 알리지 않는다 */
+  onEvent?: (type: AwayType) => void,
 ) {
   const supported =
     typeof document !== "undefined" &&
@@ -38,10 +41,28 @@ export function useFullscreenGuard(
   const selfExit = useRef(false);
   const recordsRef = useRef<AwayRecord[]>([]);
   const onReturnRef = useRef(onReturn);
+  const onEventRef = useRef(onEvent);
+  /** 지금 이탈 중인 종류. 셋이 모두 풀리면 RETURN 을 한 번 보낸다 */
+  const awayState = useRef({ fullscreen: false, hidden: false, blur: false });
   useEffect(() => {
     onReturnRef.current = onReturn;
+    onEventRef.current = onEvent;
     recordsRef.current = records;
   });
+  const leave = useCallback(
+    (key: "fullscreen" | "hidden" | "blur", type: AwayType) => {
+      if (awayState.current[key]) return;
+      awayState.current[key] = true;
+      onEventRef.current?.(type);
+    },
+    [],
+  );
+  const back = useCallback((key: "fullscreen" | "hidden" | "blur") => {
+    if (!awayState.current[key]) return;
+    awayState.current[key] = false;
+    const a = awayState.current;
+    if (!a.fullscreen && !a.hidden && !a.blur) onEventRef.current?.("RETURN");
+  }, []);
 
   const open = useCallback((kind: AwayKind) => {
     if (recordsRef.current.some((r) => r.kind === kind && r.returnedAt === undefined))
@@ -73,6 +94,7 @@ export function useFullscreenGuard(
       setIsFullscreen(on);
       if (on) {
         setEnterFailed(false);
+        back("fullscreen");
         return close("fullscreen");
       }
       if (!active.current) return;
@@ -81,13 +103,28 @@ export function useFullscreenGuard(
         active.current = false;
         return;
       }
+      leave("fullscreen", "FULLSCREEN_EXIT");
       open("fullscreen");
     };
     // 다른 탭으로 가거나(visibilitychange), 다른 프로그램 창으로 넘어가면(blur) 이탈
-    const onVisibility = () =>
-      document.hidden ? open("visibility") : close("visibility");
-    const onBlur = () => open("visibility");
-    const onFocus = () => close("visibility");
+    const onVisibility = () => {
+      if (document.hidden) {
+        leave("hidden", "TAB_HIDDEN");
+        open("visibility");
+      } else {
+        back("hidden");
+        close("visibility");
+      }
+    };
+    // 탭이 가려지는 중에도 blur 가 먼저 오므로, 탭은 보이는데 창만 포커스를 잃은 경우만 센다
+    const onBlur = () => {
+      if (!document.hidden) leave("blur", "WINDOW_BLUR");
+      open("visibility");
+    };
+    const onFocus = () => {
+      back("blur");
+      close("visibility");
+    };
     document.addEventListener("fullscreenchange", onFullscreen);
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("blur", onBlur);
@@ -98,7 +135,7 @@ export function useFullscreenGuard(
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
     };
-  }, [enabled, open, close]);
+  }, [enabled, open, close, leave, back]);
 
   /** 화면을 떠나면 전체 화면도 풀어 준다 (이탈로 세지 않음) */
   useEffect(
