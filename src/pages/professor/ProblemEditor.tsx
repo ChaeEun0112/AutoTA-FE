@@ -21,7 +21,9 @@ import {
   useToast,
 } from "../../components";
 import {
+  ASSIGNMENT_POLICY_OPTIONS,
   formatAssignmentDeadline,
+  formatAssignmentPolicy,
   readEditableProblem,
   readProfessorDrafts,
 } from "./professorAssignments";
@@ -42,12 +44,12 @@ import type { ProblemJudgeMode } from "../../api/types";
 const STEPS = [
   { title: "문제 입력", description: "문제와 실행 조건", icon: BookOpen },
   { title: "테스트케이스 설정", description: "입출력 케이스 또는 pytest 코드", icon: FlaskConical },
-  { title: "정책 설정", description: "제출·공개 및 검사 정책", icon: ShieldCheck },
+  { title: "정책 설정", description: "과제 제출 정책과 재제출 여부", icon: ShieldCheck },
 ];
 const STEP_DESCRIPTION = [
   "과제 내용과 실행 조건을 입력하세요.",
   "채점에 사용할 테스트케이스를 등록하세요.",
-  "과제의 제출·공개 및 검사 정책을 설정하세요.",
+  "과제의 제출 정책을 확인하고 문제의 재제출 여부를 설정하세요.",
 ];
 
 function testConfigurationField(field: string) {
@@ -704,6 +706,16 @@ function ProblemEditorForm({
 
       {step === 2 && registering && (
         <Card title="제출 정책">
+          {selectedAssignment && (
+            <dl className="m-0 mb-4 grid gap-2 text-sm">
+              {ASSIGNMENT_POLICY_OPTIONS.map(({ key, label }) => (
+                <div key={key} className="flex justify-between gap-3">
+                  <dt>{label}</dt>
+                  <dd className="m-0 text-fg-secondary">{formatAssignmentPolicy(selectedAssignment[key])}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <PolicyRow title="재제출 허용" description="마감 전까지 여러 번 제출 가능">
             <Toggle checked={resubmission} onChange={setResubmission} label="허용" />
           </PolicyRow>

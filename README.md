@@ -83,7 +83,7 @@ VITE_API_BASE_URL=http://localhost:8080
 ```
 src/
 ├─ main.tsx                  # 진입점, 라우터, ToastProvider
-├─ features.ts               # 기능 켜기·끄기 (점수, 교수 평가, 공지, 이탈 기록 전송, 코드 실행)와 응시 제한 기본값
+├─ features.ts               # 기능 켜기·끄기 (점수, 교수 평가, 공지, 이탈 기록 전송, 코드 실행)
 ├─ styles/
 │  └─ tailwind.css           # Tailwind 불러오기 + @theme (색, 글꼴, 둥글기, 그림자, 애니메이션)
 ├─ api/                      # 서버 연동
@@ -249,7 +249,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 - 제출 API(SUB-01, RES-01, RES-02)는 dev 서버에 배포되어 있고, 내 제출 목록과 제출 상세 조회는 dev 서버로 확인했습니다. 채점 워커(judge-worker)는 서버에서 도커 실행 방식까지 머지되었고, AKS용 실행 방식(`feat/#50`)은 아직 배포 전입니다. 워커가 연결되지 않은 동안에는 새로 낸 제출이 대기(`PENDING`)에 머무를 수 있어서, 제출 직후 채점 결과까지 나오는지는 워커 연결 후 확인합니다.
 - **서버에 없거나 dev에 반영되지 않은 기능은 `src/features.ts`의 `FEATURES`로 켜고 끕니다.** 교수 평가(`review`)와 공지·알림(`notices`)은 서버 API가 없어서 꺼 두었고, 이탈 기록 전송(`awayReport`)은 dev 반영 확인 전이라 꺼 두었습니다. 점수(`score`)와 코드 실행(`run`)은 켜 두었습니다. API가 생기거나 dev에 반영되면 값을 `true`로 바꾸면 화면이 나타납니다.
 - 공지(`/student/notices`)와 이용 가이드처럼 서버가 필요 없거나 API가 없는 화면은 임시 데이터나 고정 문구로 동작합니다. 임시 데이터는 해당 화면 파일 위쪽에 있고, API로 바꿀 자리에는 `// TODO: API` 주석을 남겨 두었습니다.
-- 화면 이탈 기록은 서버 API(PROC-08, 서버 PR #68)가 머지되어 전송 코드(`src/api/away.ts`)가 있지만, dev 서버 반영을 확인하기 전까지 `FEATURES.awayReport`를 꺼 둡니다. 꺼져 있는 동안에도 화면의 이탈 횟수·시간은 보이지만 서버에는 기록되지 않습니다.
+- 전체화면 필수 또는 과정 기록 수집을 켠 과제는 풀이 중 화면 이탈·복귀를 서버에 전송합니다(PROC-08).
 - `mockProblems.ts`, `mockSubmissions.ts`는 연동 뒤 학생 화면에서 쓰지 않습니다. 정리는 따로 합니다.
 - 교수·관리자 화면과 API 연동의 진행 상황은 은아님의 PR(#10, #11, #18, #19, #29, #30)과 팀 노션에서 확인합니다.
 

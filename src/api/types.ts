@@ -71,6 +71,9 @@ export interface ProblemDetailData {
   memoryLimitMb: number;
   resubmitAllowed: boolean;
   dueAt: string;
+  fullscreenRequired?: boolean;
+  pasteBlocked?: boolean;
+  activityLogged?: boolean;
   testcases: { no: number; input: string; expectedOutput: string }[];
   totalTestcaseCount: number;
 }
