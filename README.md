@@ -206,8 +206,8 @@ import { Button, Card, ScoreDisplay } from "../components";
 | 코드 제출      | SUB-01    | `/student/submit`                 | 연동 완료 (채점 워커 연결 후 결과까지 확인)      |
 | 제출 결과      | RES-02    | `/student/results/:submissionId`  | 연동 완료 (dev 서버 확인)                        |
 | 코드 실행      | SUB-08    | `/student/submit`                 | 연동 완료 (dev 서버 확인)                        |
-| 점수·공개 여부 | RES-05    | 학생 홈, 결과 목록·상세           | 코드 반영 (서버 PR #62 머지, dev 반영 확인 필요) |
-| 제출 과정 기록 | PROC-04   | `/student/submit` (제출 시 전송)  | 코드 반영 (서버 PR #57 머지, dev 반영 확인 필요) |
+| 점수·공개 여부 | RES-05    | 학생 홈, 결과 목록·상세           | 연동 완료 (dev 서버 확인) |
+| 제출 과정 기록 | PROC-04   | `/student/submit` (제출 시 전송)  | 연동 완료 (dev 서버 확인) |
 | 이탈 기록      | PROC-08   | `/student/submit`                 | 연동 완료 (전송 켬, dev 서버 확인)               |
 
 ### 교수
@@ -220,13 +220,13 @@ import { Button, Card, ScoreDisplay } from "../components";
 | 과제 생성        | `POST /professor/courses/{courseId}/assignments`      | 연동 완료 (dev 서버 확인) |
 | 문제 등록        | `POST /professor/assignments/{assignmentId}/problems` | 연동 완료 (dev 서버 확인) |
 | 문제 상세 조회   | `GET /professor/problems/{problemId}`                 | 연동 완료 (dev 서버 확인) |
-| 제출 목록        | `GET /professor/problems/{problemId}/submissions`     | 코드 반영 (채점 검토)     |
-| 제출 상세        | `GET /professor/submissions/{submissionId}`           | 코드 반영 (채점 검토)     |
-| 과정 기록 조회   | `GET /professor/submissions/{submissionId}/activity`  | 코드 반영 (채점 검토)     |
-| 점수 조정        | `PATCH /professor/submissions/{submissionId}/score`   | 코드 반영 (채점 검토)     |
-| 이탈 요약        | `GET /professor/problems/{problemId}/away-events`     | 코드 반영 (채점 검토)     |
-| 점수 공개        | `POST /professor/assignments/{assignmentId}/release`  | 코드 반영 (점수 공개)     |
-| 채점 환경 패키지 | `GET /judge-packages`                                 | 코드 반영 (문제 만들기)   |
+| 제출 목록        | `GET /professor/problems/{problemId}/submissions`     | 연동 완료 (dev 서버 확인)     |
+| 제출 상세        | `GET /professor/submissions/{submissionId}`           | 연동 완료 (dev 서버 확인)     |
+| 과정 기록 조회   | `GET /professor/submissions/{submissionId}/activity`  | 연동 완료 (dev 서버 확인)     |
+| 점수 조정        | `PATCH /professor/submissions/{submissionId}/score`   | 연동 완료 (dev 서버 확인)     |
+| 이탈 요약        | `GET /professor/problems/{problemId}/away-events`     | 연동 완료 (dev 서버 확인)     |
+| 점수 공개        | `POST /professor/assignments/{assignmentId}/release`  | 연동 완료 (dev 서버 확인)     |
+| 채점 환경 패키지 | `GET /judge-packages`                                 | 연동 완료 (dev 서버 확인)   |
 
 ### 관리자
 
