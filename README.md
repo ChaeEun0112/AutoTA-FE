@@ -75,8 +75,6 @@ VITE_API_BASE_URL=http://localhost:8080
 | `/professor/problems`            | 문제 목록 (`/professor/problems/new`: 문제 작성)    |
 | `/professor/guide`               | 교수 이용 가이드                                    |
 | `/admin`                         | 시스템 운영 현황                                    |
-| `/components`                    | 컴포넌트 갤러리                                     |
-| `/showcase`                      | 서비스 화면 예시 (정식 화면이 나오면 교체)          |
 
 ## 폴더 구조
 
@@ -96,7 +94,6 @@ src/
 │  ├─ RequireAuth.tsx        # 로그인·역할 검사 후 화면 접근 제어
 │  └─ home.ts                # 역할별 첫 화면 주소
 ├─ pages/
-│  ├─ ComponentGallery.tsx   # 컴포넌트 갤러리
 │  ├─ auth/                  # 로그인 계열: Login, AdminLogin, ForgotPassword, ContactAdmin
 │  ├─ professor/             # 교수 화면 (일부는 서버 연동, 서버에 없는 기능은 임시 데이터)
 │  ├─ admin/                 # 관리자 화면
@@ -135,8 +132,6 @@ import { Button, Card, ScoreDisplay } from "../components";
 
 ## 컴포넌트 목록
 
-모든 컴포넌트는 `npm run dev` 실행 후 `http://localhost:5173/components` 에서 한 번에 확인할 수 있습니다.
-
 ### Form
 
 버튼(기본, 보조, 작은 크기, 아이콘, 로딩, 비활성), 텍스트 입력, 텍스트 영역, 오류 입력, 입력창 + 버튼(수업 코드), 셀렉트(직접 만든 드롭다운), 날짜·시간(`DateTimePicker`), 체크박스, 토글, 라디오 그룹, 역할 선택 카드(`SelectCard`), 태그 입력(`TagInput`).
@@ -150,8 +145,6 @@ import { Button, Card, ScoreDisplay } from "../components";
 ### Navigation & Layout
 
 사이드바(로고, 역할 카드, 메뉴, 도움말 카드 `SidebarHelpCard`, 로그아웃), 상단바(`Topbar`, 검색창과 프로필), 페이지 헤더(`PageHeader`), 탭(pill / line), 스테퍼(`Stepper`, 단계 이동이 되는 `ProgressStepper`), 번호 목록(`NumberedSteps`).
-
-`/components` 화면에는 없지만 같은 폴더에 있는 컴포넌트도 있습니다.
 
 - `AuthLayout`: 로그인 계열 화면의 공통 틀. `/login` 등에서 확인합니다.
 - `Pagination`: 페이지 이동. `/student/notices`에서 확인합니다.
@@ -167,7 +160,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 
 관리자 화면의 시스템 운영 현황(통계 카드, 실시간 갱신 배지, 큐 적재량 막대 차트)과 교수 화면의 사이드바(숫자 배지), 수업 관리 표(선택된 행)를 맞춰 두었습니다.
 
-관리자 화면용 옵션(`responsive`, `wrapValue`, `plotHeight`, `showValues`, `horizontalScroll`, `keyboardNavigation`, `readableTimestamp`, `hideLabel` 등)은 모두 선택 옵션이라 주지 않으면 기존 모양 그대로입니다. 갤러리에는 예시가 없고 관리자 화면(`/admin`)에서 확인합니다.
+관리자 화면용 옵션(`responsive`, `wrapValue`, `plotHeight`, `showValues`, `horizontalScroll`, `keyboardNavigation`, `readableTimestamp`, `hideLabel` 등)은 관리자 화면(`/admin`)에서 확인합니다.
 
 ### Domain (채점 서비스 전용)
 
@@ -275,7 +268,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 
 - CSS import 오류가 나면 `src/vite-env.d.ts` 에 `/// <reference types="vite/client" />` 가 있는지 확인하세요.
 - 폴더 이름은 `components` (복수형)입니다.
-- 새 컴포넌트를 만들면 해당 폴더의 `index.ts`에 한 줄 추가하고, `/components` 화면에도 예시를 넣어 주세요.
+- 새 컴포넌트를 만들면 해당 폴더의 `index.ts`에서 공개합니다.
 - 색이나 둥글기를 바꾸고 싶다면 컴포넌트에 값을 직접 쓰지 말고 `tailwind.css`의 `@theme`에서 바꿉니다.
 - 같은 화면의 레이아웃 높이가 페이지마다 흔들리지 않도록, 목록 화면은 한 페이지 항목 수를 고정하고 최소 높이를 지정해 두었습니다.
 - 화면이 하얗게 나오면 브라우저 콘솔에서 `does not provide an export named` 오류를 먼저 확인하세요. 파일이 저장되지 않았거나 `index.ts`에 export가 빠진 경우가 많습니다.

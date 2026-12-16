@@ -7,8 +7,6 @@ export const ROUTES = {
   adminLogin: "/admin/login",
   student: "/student",
   professor: "/professor",
-  components: "/components",
-  showcase: "/showcase",
   fallback: "*",
   studentNotices: "/student/notices",
   studentGuide: "/student/guide",
