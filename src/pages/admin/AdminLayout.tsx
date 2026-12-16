@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Server } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { clearAuth } from "../../auth/storage";
-import { Modal, NotificationPanel, Sidebar, SidebarHelpCard, Topbar } from "../../components";
+import { Modal, NotificationPanel, SIDEBAR_GRID_COLUMNS, Sidebar, SidebarHelpCard, Topbar } from "../../components";
 import { ROUTES } from "../../routes";
 
 const ICON = { size: 24, strokeWidth: 1.75 };
@@ -36,7 +36,7 @@ export function AdminLayout({
   }
 
   return (
-    <div className="grid min-h-screen grid-cols-[clamp(260px,19vw,384px)_minmax(0,1fr)] bg-bg max-[1000px]:grid-cols-1">
+    <div className={`grid min-h-screen ${SIDEBAR_GRID_COLUMNS} bg-bg max-[1000px]:grid-cols-1`}>
       <Sidebar
         responsive
         role="admin"

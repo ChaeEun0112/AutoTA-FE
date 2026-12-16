@@ -4,7 +4,7 @@ import { BookOpen, FileText, Flag, Home, Users } from "lucide-react";
 import { ROUTES } from "../../routes";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Button, Card, EmptyState } from "../ui";
-import { Sidebar, type MenuItem } from "./Sidebar";
+import { SIDEBAR_GRID_COLUMNS, Sidebar, type MenuItem } from "./Sidebar";
 import { SidebarHelpCard } from "./SidebarHelpCard";
 import { Topbar } from "./Topbar";
 
@@ -58,7 +58,7 @@ export function ProfessorLayout({ onSearch, searchPlaceholder, children }: Profe
       .sort((a, b) => b.length - a.length)[0] ?? "";
 
   return (
-    <div className="grid min-h-screen grid-cols-[clamp(260px,19vw,384px)_minmax(0,1fr)] max-[1000px]:grid-cols-1">
+    <div className={`grid min-h-screen ${SIDEBAR_GRID_COLUMNS} max-[1000px]:grid-cols-1`}>
       <Sidebar
         responsive
         role="professor"

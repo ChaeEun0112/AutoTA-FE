@@ -1,5 +1,5 @@
 /* ---------- Logo (AutoTA) ---------- */
-export function Logo({ tagline = true, responsive }: { tagline?: boolean; responsive?: boolean }) {
+export function Logo({ tagline = true }: { tagline?: boolean }) {
   return (
     <div className="flex items-center gap-3.5 pl-4">
       <span
@@ -19,7 +19,7 @@ export function Logo({ tagline = true, responsive }: { tagline?: boolean; respon
         </span>
         {tagline && (
           <span
-            className={`mt-px block leading-3 font-bold tracking-[.02em] text-[#C7D3EA] uppercase ${responsive ? "text-[13px]" : "text-[9.5px]"}`}
+            className="mt-px block text-[9.5px] leading-3 font-bold tracking-[.02em] text-[#C7D3EA] uppercase"
           >
             Automated Teaching Assistant
           </span>

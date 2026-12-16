@@ -4,6 +4,7 @@ import { Logo } from "./Logo";
 import { NavItem } from "./NavItem";
 
 export type Role = "student" | "professor" | "admin";
+export const SIDEBAR_GRID_COLUMNS = "grid-cols-[384px_minmax(0,1fr)]";
 export const ROLE_LABEL: Record<Role, string> = {
   student: "학생",
   professor: "교수",
@@ -45,7 +46,7 @@ export function Sidebar({
     <aside
       className={`sticky top-0 box-border flex h-screen flex-col  bg-navy-900 px-[22px] pt-[42px] text-white overflow-y-auto ${responsive ? "max-[1000px]:static max-[1000px]:h-auto" : ""}`}
     >
-      <Logo responsive={responsive} />
+      <Logo />
       <div className="mt-10 flex items-center gap-4 rounded-xl border border-white/8 bg-white/7 px-5 py-[18px]">
         <span
           className="grid size-[52px] flex-none place-items-center rounded-full bg-[#E9EDFF] text-[22px] leading-none font-bold text-navy-900"

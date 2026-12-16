@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Sidebar, type SidebarProps } from "./Sidebar";
+import { SIDEBAR_GRID_COLUMNS, Sidebar, type SidebarProps } from "./Sidebar";
 import { Topbar } from "./Topbar";
 
 /* ---------- AppShell ---------- */
@@ -15,7 +15,7 @@ export interface AppShellProps extends Omit<SidebarProps, "userInitial"> {
 }
 export function AppShell({ user, hideNotifications, hasUnread, onBellClick, bellOpen, notifications, children, ...sidebar }: AppShellProps) {
   return (
-    <div className="grid min-h-screen min-w-[1440px] grid-cols-[384px_minmax(0,1fr)]">
+    <div className={`grid min-h-screen min-w-[1440px] ${SIDEBAR_GRID_COLUMNS}`}>
       <Sidebar {...sidebar} userInitial={user.name.slice(0, 1)} />
       <div className="min-w-0">
         <Topbar user={user} hideNotifications={hideNotifications} hasUnread={hasUnread} onBellClick={onBellClick} bellOpen={bellOpen} popover={notifications} />
