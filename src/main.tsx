@@ -9,7 +9,6 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ToastProvider } from "./components";
 import { AdminHome } from "./pages/admin/AdminHome";
 import { AdminLogin, ContactAdmin, ForgotPassword, Login } from "./pages/auth";
-import { ComponentGallery } from "./pages/ComponentGallery";
 import {
   GradingReview,
   ProblemEditor,
@@ -25,13 +24,11 @@ import {
   StudentHome,
   StudentJoin,
   StudentLayout,
-  StudentNotices,
   StudentProblems,
   StudentResultDetail,
   StudentResults,
   StudentSubmit,
 } from "./pages/student";
-import { Showcase } from "./Showcase";
 import { RequireAuth } from "./auth/RequireAuth";
 
 createRoot(document.getElementById("root")!).render(
@@ -47,7 +44,6 @@ createRoot(document.getElementById("root")!).render(
         <Route element={<RequireAuth role="STUDENT" />}>
           <Route path={ROUTES.student} element={<StudentLayout />}>
             <Route index element={<StudentHome />} />
-            <Route path={ROUTES.studentNotices} element={<StudentNotices />} />
             <Route path={ROUTES.studentGuide} element={<StudentGuide />} />
             <Route path={ROUTES.studentJoin} element={<StudentJoin />} />
             <Route path={ROUTES.studentProblems} element={<StudentProblems />} />
@@ -74,9 +70,6 @@ createRoot(document.getElementById("root")!).render(
           <Route path={ROUTES.admin} element={<AdminHome />} />
         </Route>
 
-        <Route path={ROUTES.components} element={<ComponentGallery />} />
-        {/* 서비스 화면 예시(나중에 정식 화면으로 교체) */}
-        <Route path={ROUTES.showcase} element={<Showcase />} />
         {/* 처음 접속(/)이나 없는 주소는 로그인 화면으로 */}
         <Route path={ROUTES.fallback} element={<Navigate to={ROUTES.login} replace />} />
       </Routes>

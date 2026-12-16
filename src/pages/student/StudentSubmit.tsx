@@ -143,7 +143,7 @@ function PickProblem() {
   return <Navigate to={`/student/submit?problem=${target.id}`} replace />;
 }
 
-function LoadFailed({ description }: { description: string }) {
+function LoadFailed({ description, onRetry }: { description: string; onRetry?: () => void }) {
   const navigate = useNavigate();
   return (
     <EmptyState
@@ -152,9 +152,9 @@ function LoadFailed({ description }: { description: string }) {
       action={
         <Button
           variant="secondary"
-          onClick={() => navigate("/student/problems")}
+          onClick={onRetry ?? (() => navigate("/student/problems"))}
         >
-          문제 목록으로
+          {onRetry ? "다시 시도" : "문제 목록으로"}
         </Button>
       }
     />
@@ -179,18 +179,16 @@ function SubmitLoader({ id }: { id: number }) {
         lastCode = null;
       }
     }
-    // 과제의 응시 제한 설정(전체화면 필수·붙여넣기 차단·과정 기록)은 과제 목록에 있다.
-    // 못 불러오거나 서버가 아직 값을 주지 않으면 기본값(EXAM_RULES_WHEN_UNSET)을 쓴다
-    const assignments = await listCourseAssignments(problem.courseId).catch(
-      () => null,
-    );
-    const rules = resolveExamRules(
-      assignments?.find((a) => a.id === problem.assignmentId),
-    );
+    let rules = resolveExamRules(problem);
+    if (!rules) {
+      const assignments = await listCourseAssignments(problem.courseId);
+      rules = resolveExamRules(problem, assignments.find((a) => a.id === problem.assignmentId));
+    }
+    if (!rules) throw new Error("과제의 제출 정책을 확인할 수 없어요.");
     return { problem, history, lastCode, rules };
   }, [id, attempt]);
 
-  if (error) return <LoadFailed description={errorMessage(error)} />;
+  if (error) return <LoadFailed description={errorMessage(error)} onRetry={() => setAttempt((n) => n + 1)} />;
   if (!data)
     return (
       <div className="grid gap-5" aria-busy>
@@ -282,7 +280,7 @@ function SubmitView({
 
   /** 전체화면 필수이거나 과정 기록을 수집하는 과제에서만 이탈을 감지·기록한다 */
   const watching = rules.fullscreenRequired || rules.activityLogged;
-  /** 이탈·복귀를 서버에 알린다. 서버 API가 배포되기 전에는 보내지 않는다 (features.ts) */
+  /** 과제 정책에 따라 이탈·복귀를 서버에 알린다 */
   const sendAway = (type: AwayType) => {
     if (FEATURES.awayReport && watching) void reportAway(problem.id, type);
   };
