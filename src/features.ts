@@ -10,8 +10,6 @@ export const FEATURES = {
   score: true,
   /** 교수 평가 상태 (S3) */
   review: false,
-  /** 공지·알림 (API 없음) */
-  notices: false,
   /** 과제 정책에 따른 화면 이탈·복귀 기록 전송 (PROC-08) */
   awayReport: true,
   /**
@@ -19,5 +17,4 @@ export const FEATURES = {
    * 서버 PR #66이 develop에 머지되었다. 개발 서버에 배포되기 전에는 false로 두면 실행 버튼이 보이지 않는다.
    */
   run: true,
-} as const;
 } as const;

@@ -24,7 +24,6 @@ import {
   StudentHome,
   StudentJoin,
   StudentLayout,
-  StudentNotices,
   StudentProblems,
   StudentResultDetail,
   StudentResults,
@@ -45,7 +44,6 @@ createRoot(document.getElementById("root")!).render(
         <Route element={<RequireAuth role="STUDENT" />}>
           <Route path={ROUTES.student} element={<StudentLayout />}>
             <Route index element={<StudentHome />} />
-            <Route path={ROUTES.studentNotices} element={<StudentNotices />} />
             <Route path={ROUTES.studentGuide} element={<StudentGuide />} />
             <Route path={ROUTES.studentJoin} element={<StudentJoin />} />
             <Route path={ROUTES.studentProblems} element={<StudentProblems />} />

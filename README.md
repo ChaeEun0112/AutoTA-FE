@@ -68,7 +68,6 @@ VITE_API_BASE_URL=http://localhost:8080
 | `/student/submit`                | 코드 제출 (`?problem=문제ID`로 문제 선택)           |
 | `/student/results`               | 제출 및 채점 결과 목록                              |
 | `/student/results/:submissionId` | 채점 결과 상세                                      |
-| `/student/notices`               | 전체 공지 (임시 데이터, `?notice=번호`로 공지 선택) |
 | `/student/guide`                 | 학생 이용 가이드 (사이드바 도움말 카드에서 이동)    |
 | `/professor`                     | 교수 홈                                             |
 | `/professor/classes`             | 수업 관리                                           |
@@ -81,7 +80,7 @@ VITE_API_BASE_URL=http://localhost:8080
 ```
 src/
 ├─ main.tsx                  # 진입점, 라우터, ToastProvider
-├─ features.ts               # 기능 켜기·끄기 (점수, 교수 평가, 공지, 이탈 기록 전송, 코드 실행)
+├─ features.ts               # 기능 켜기·끄기 (점수, 교수 평가, 이탈 기록 전송, 코드 실행)
 ├─ styles/
 │  └─ tailwind.css           # Tailwind 불러오기 + @theme (색, 글꼴, 둥글기, 그림자, 애니메이션)
 ├─ api/                      # 서버 연동
@@ -98,9 +97,9 @@ src/
 │  ├─ professor/             # 교수 화면 (일부는 서버 연동, 서버에 없는 기능은 임시 데이터)
 │  ├─ admin/                 # 관리자 화면
 │  └─ student/               # 학생 화면
-│     ├─ StudentLayout.tsx   # 학생 공통 틀 (사이드바, 상단바, 알림 패널, 로그아웃)
+│     ├─ StudentLayout.tsx   # 학생 공통 틀 (사이드바, 상단바, 로그아웃)
 │     ├─ StudentHome / StudentJoin / StudentProblems / StudentSubmit
-│     ├─ StudentResults / StudentResultDetail / StudentNotices / StudentGuide
+│     ├─ StudentResults / StudentResultDetail / StudentGuide
 │     ├─ courseData.ts       # 내 수업 + 과제·문제 목록을 화면용 목록으로 합침
 │     ├─ useCodeRun.ts / RunResultPanel.tsx   # 제출 전 코드 실행 (요청, 2초 폴링, 결과 패널)
 │     ├─ useFullscreenGuard.ts / useActivityTracker.ts   # 전체 화면 풀이·이탈 기록, 제출 과정 기록
@@ -147,7 +146,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 사이드바(로고, 역할 카드, 메뉴, 도움말 카드 `SidebarHelpCard`, 로그아웃), 상단바(`Topbar`, 검색창과 프로필), 페이지 헤더(`PageHeader`), 탭(pill / line), 스테퍼(`Stepper`, 단계 이동이 되는 `ProgressStepper`), 번호 목록(`NumberedSteps`).
 
 - `AuthLayout`: 로그인 계열 화면의 공통 틀. `/login` 등에서 확인합니다.
-- `Pagination`: 페이지 이동. `/student/notices`에서 확인합니다.
+- `Pagination`: 페이지 이동. `/student/problems`에서 확인합니다.
 - `ProgressStepper`, `Modal`: 교수 화면(문제 작성, 채점 검토)에서 확인합니다.
 
 ### Data Display
@@ -169,15 +168,13 @@ import { Button, Card, ScoreDisplay } from "../components";
 ## 학생 화면 동작
 
 - **로그인과 접근 제어**: 로그인하면 서버가 준 역할로 첫 화면(학생 `/student`)으로 이동합니다. "로그인 상태 유지"를 체크하면 `localStorage`, 아니면 `sessionStorage`에 토큰과 사용자 정보를 저장합니다. 사이드바의 로그아웃은 서버 API가 없어서 저장된 값을 지우고 `/login`으로 이동합니다. 토큰이 만료되면(`AUTH-002` 등) 저장값을 지우고 로그인 화면으로 이동합니다. 입력 형식 오류(`COMMON-400`)는 입력창별로, 이메일·비밀번호 불일치(`AUTH-003`)는 하나의 메시지로 안내합니다.
-- **사이드바 하이라이트**: 현재 주소와 가장 길게 일치하는 메뉴를 강조합니다. 홈은 `/student`일 때만 강조하고, 공지·이용 가이드 화면에서는 메뉴를 강조하지 않습니다.
+- **사이드바 하이라이트**: 현재 주소와 가장 길게 일치하는 메뉴를 강조합니다. 홈은 `/student`일 때만 강조하고, 이용 가이드 화면에서는 메뉴를 강조하지 않습니다.
 - **수업 참여**: 참여 코드를 입력하면 수업에 참여합니다. 잘못된 코드나 이미 참여한 수업은 입력창 아래에 안내합니다.
 - **문제 조회·제출**: `?problem=문제ID`로 문제 설명, 공개 테스트케이스, 제출 이력을 보여 주고, 마감 후이거나 재제출이 막힌 문제는 제출 버튼을 비활성화합니다. 임시 저장은 서버 API가 없어서 브라우저에 저장합니다.
 - **코드 실행**: 편집기 아래 "코드 실행"으로 제출 전에 공개 테스트케이스로 코드를 돌려 봅니다. 요청(`POST /problems/{id}/runs`) 뒤 결과를 2초마다 조회하고, 케이스별 판정·실행 시간·입력·기대 출력·내 출력·에러 메시지를 보여 줍니다. 서버가 5초에 한 번만 받아서 요청 뒤 5초 동안 버튼을 막고, 150초가 지나면 조회를 멈추고 안내합니다. 실행은 제출 이력과 성적에 남지 않고, 마감 후에도 쓸 수 있습니다. `FEATURES.run`으로 켜고 끕니다.
 - **응시 제한(과제 설정)**: 교수가 과제마다 정한 전체 화면 필수·붙여넣기 차단·과정 기록 수집 설정(`fullscreenRequired`, `pasteBlocked`, `activityLogged`)을 따릅니다. 서버가 값을 주지 않으면 `features.ts`의 `EXAM_RULES_WHEN_UNSET`을 씁니다. 전체 화면 필수 과제는 전체 화면이 아니면 문제와 편집기가 가려지고, 해제하면 배너로 알립니다. 이탈(탭 숨김·창 이탈)은 횟수와 시간을 화면에 보여 주고, 서버 전송(`FEATURES.awayReport`)은 dev 반영 확인 뒤 켭니다. 붙여넣기 차단이 켜진 과제는 편집기 밖에서 복사한 글을 붙여넣을 수 없고, 문제 영역의 복사·우클릭도 막습니다. 점수에는 반영하지 않고 교수에게 참고용으로만 보입니다.
 - **과정 기록**: 과정 기록 수집이 켜진 과제는 제출할 때 입력 시간, 입력·삭제 글자 수, 붙여넣기 시도 등 여덟 값(`activity`)을 함께 보냅니다.
 - **채점 결과**: 대기·채점 중이면 2초마다 다시 조회하고 끝나면 멈춥니다. 연결이 끊기면 4초마다 다시 시도하고, 1분이 지나도 채점 중이면 지연 안내를 보여 줍니다. 마감 후에는 비공개 케이스도 "입출력 보기"로 펼칠 수 있습니다.
-- **알림 → 공지 이동**: 상단바 알림을 누르면 읽음 처리 후 알림 패널이 닫히고 `/student/notices?notice=번호`로 이동해 해당 공지가 선택됩니다. (공지·알림 API가 없어서 현재는 숨김 상태입니다. 아래 "서버 연동 현황" 참고)
-- **공지 목록**: 한 페이지에 4개씩 보여주며 `Pagination`으로 이동합니다. 주소의 `?notice=` 값이 다른 페이지의 공지를 가리키면 그 공지가 있는 페이지로 자동 이동합니다.
 - **이용 가이드**: 사이드바 도움말 카드에서 `/student/guide`로 이동합니다. 관리자 문의는 `/contact-admin`으로 연결되고 돌아올 위치를 함께 넘깁니다.
 
 ## 서비스 규칙을 코드에 넣은 부분
@@ -240,10 +237,8 @@ import { Button, Card, ScoreDisplay } from "../components";
 
 - 학생 홈·문제 목록·결과 목록은 내 제출 전체 목록이나 홈 요약 API가 따로 없어서, COURSE-03으로 내 수업을 받고 수업마다 PROB-03을 불러 `courseData.ts`에서 합칩니다.
 - 제출 API(SUB-01, RES-01, RES-02)는 dev 서버에 배포되어 있고, 내 제출 목록과 제출 상세 조회는 dev 서버로 확인했습니다. 채점 워커(judge-worker)는 서버에서 도커 실행 방식까지 머지되었고, AKS용 실행 방식(`feat/#50`)은 아직 배포 전입니다. 워커가 연결되지 않은 동안에는 새로 낸 제출이 대기(`PENDING`)에 머무를 수 있어서, 제출 직후 채점 결과까지 나오는지는 워커 연결 후 확인합니다.
-- **서버에 없거나 dev에 반영되지 않은 기능은 `src/features.ts`의 `FEATURES`로 켜고 끕니다.** 교수 평가(`review`)와 공지·알림(`notices`)은 서버 API가 없어서 꺼 두었고, 이탈 기록 전송(`awayReport`)은 dev 반영 확인 전이라 꺼 두었습니다. 점수(`score`)와 코드 실행(`run`)은 켜 두었습니다. API가 생기거나 dev에 반영되면 값을 `true`로 바꾸면 화면이 나타납니다.
-- 공지(`/student/notices`)와 이용 가이드처럼 서버가 필요 없거나 API가 없는 화면은 임시 데이터나 고정 문구로 동작합니다. 임시 데이터는 해당 화면 파일 위쪽에 있고, API로 바꿀 자리에는 `// TODO: API` 주석을 남겨 두었습니다.
+- `src/features.ts`의 `FEATURES`에서 교수 평가(`review`), 이탈 기록 전송(`awayReport`), 점수(`score`), 코드 실행(`run`)을 설정합니다.
 - 전체화면 필수 또는 과정 기록 수집을 켠 과제는 풀이 중 화면 이탈·복귀를 서버에 전송합니다(PROC-08).
-- `mockProblems.ts`, `mockSubmissions.ts`는 연동 뒤 학생 화면에서 쓰지 않습니다. 정리는 따로 합니다.
 - 교수·관리자 화면과 API 연동의 진행 상황은 은아님의 PR(#10, #11, #18, #19, #29, #30)과 팀 노션에서 확인합니다.
 
 ### API 사용 규칙

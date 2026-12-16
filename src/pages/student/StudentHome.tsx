@@ -1,15 +1,12 @@
 import {
   ArrowRight,
-  Bell,
   BookOpen,
   CheckCircle2,
-  ChevronRight,
   Clock3,
   FileText,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { getUser } from "../../auth/storage";
-import { FEATURES } from "../../features";
 import {
   Badge,
   Button,
@@ -204,38 +201,6 @@ function HomeView({
         </Card>
       </div>
 
-      {FEATURES.notices && (
-        <>
-        {/* 공지 */}
-        <button
-          type="button"
-          className="flex w-full cursor-pointer items-center gap-5 rounded-2xl border border-border bg-surface px-[30px] py-6 text-left shadow-sm hover:bg-[#F9FBFF]"
-          onClick={() => navigate("/student/notices")}
-        >
-          <span className="grid size-14 flex-none place-items-center rounded-xl bg-blue-50 text-blue-600">
-            <Bell size={24} strokeWidth={1.75} aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-3">
-              <Badge tone="info">공지</Badge>
-              <strong className="text-[17px] leading-6 font-bold">
-                중간고사 대체 과제 채점 기준 안내
-              </strong>
-            </div>
-            <span className="mt-2 block text-sm leading-5 text-fg-secondary">
-              부분 점수 및 허용 요소 검사 기준이 업데이트되었습니다.
-            </span>
-          </div>
-          <span className="text-sm leading-5 text-fg-secondary">2시간 전</span>
-          <ChevronRight
-            size={22}
-            strokeWidth={1.75}
-            className="flex-none text-fg-body"
-            aria-hidden
-          />
-        </button>
-        </>
-      )}
     </>
   );
 }

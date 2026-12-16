@@ -8,7 +8,6 @@ export const ROUTES = {
   student: "/student",
   professor: "/professor",
   fallback: "*",
-  studentNotices: "/student/notices",
   studentGuide: "/student/guide",
   studentJoin: "/student/join",
   studentProblems: "/student/problems",
