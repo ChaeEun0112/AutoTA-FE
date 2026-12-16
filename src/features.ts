@@ -13,10 +13,10 @@ export const FEATURES = {
   /** 공지·알림 (API 없음) */
   notices: false,
   /**
-   * 이탈 기록 전송 (POST /problems/{id}/away-events, PROC-08, v1.9 예정·서버 미구현).
-   * 서버에 구현되어 dev에 배포되면 true로 바꾼다.
+   * 이탈 기록 전송 (POST /problems/{id}/away-events, PROC-08). 서버 PR #68이 develop에 머지되었다.
+   * 개발 서버에 배포되기 전에는 요청이 실패해도 풀이를 방해하지 않고 무시된다(api/away.ts).
    */
-  awayReport: false,
+  awayReport: true,
   /**
    * 제출 전 코드 실행 (POST /problems/{id}/runs, GET /runs/me/{id}, SUB-08).
    * 서버 PR #66이 develop에 머지되었다. 개발 서버에 배포되기 전에는 false로 두면 실행 버튼이 보이지 않는다.
