@@ -121,16 +121,6 @@ export function toProfessorAssignment(
   };
 }
 
-export function readProfessorDrafts(courseId: string | null) {
-  try {
-    return readSavedProblems()
-      .map((problem, index) => ({ ...problem, editKey: savedProblemKey(problem, index) }))
-      .filter((problem) => problem.status === "DRAFT" && (!courseId || problem.classId === courseId));
-  } catch {
-    return [];
-  }
-}
-
 export function getAssignmentStatus(assignment: Assignment, now: number): AssignmentState {
   const publishAt = Date.parse(assignment.publishAt ?? "");
   if (assignment.status === "DRAFT" || (assignment.status === "SCHEDULED" && !(publishAt <= now)))

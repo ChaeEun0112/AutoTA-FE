@@ -13,7 +13,6 @@ import {
   EmptyState,
   ErrorMessage,
   FormField,
-  Modal,
   PageHeader,
   Select,
   ProgressStepper,
@@ -25,7 +24,6 @@ import {
   formatAssignmentDeadline,
   formatAssignmentPolicy,
   readEditableProblem,
-  readProfessorDrafts,
 } from "./professorAssignments";
 import { InspectionPolicyEditor } from "./InspectionPolicyEditor";
 import { saveProblem, type TestCase } from "./savedProblems";
@@ -63,12 +61,10 @@ export function ProblemEditor() {
   const editStep = section === "cases" ? 1 : section === "policy" ? 2 : 0;
   const courseId = searchParams.get("course");
   const assignmentId = searchParams.get("assignmentId");
-  const draftKey = problemKey ? null : searchParams.get("draft");
   return (
     <ProblemEditorForm
-      key={JSON.stringify([problemKey, editStep, courseId, assignmentId, draftKey])}
+      key={JSON.stringify([problemKey, editStep, courseId, assignmentId])}
       problemKey={problemKey}
-      draftKey={draftKey}
       editStep={editStep}
       courseId={courseId}
       assignmentId={assignmentId}
@@ -98,13 +94,11 @@ function PolicyRow({
 
 function ProblemEditorForm({
   problemKey,
-  draftKey,
   editStep,
   courseId,
   assignmentId,
 }: {
   problemKey?: string;
-  draftKey: string | null;
   editStep: number;
   courseId: string | null;
   assignmentId: string | null;
@@ -112,15 +106,10 @@ function ProblemEditorForm({
   const navigate = useNavigate();
   const toast = useToast();
   const [entry] = useState(() => {
+    if (!problemKey) return undefined;
     try {
-      const key = problemKey ?? draftKey;
-      const found = key ? readEditableProblem(key) : undefined;
-      if (
-        draftKey &&
-        (found?.problem.status !== "DRAFT" || (courseId && found.problem.classId !== courseId))
-      )
-        return undefined;
-      return found;
+      const found = readEditableProblem(problemKey);
+      return found?.problem.status === "DRAFT" ? undefined : found;
     } catch {
       return undefined;
     }
@@ -162,8 +151,6 @@ function ProblemEditorForm({
     () => Math.max(0, ...(original?.testCases ?? []).map((item) => item.id)) + 1,
   );
   const [saved, setSaved] = useState(false);
-  const [showDrafts, setShowDrafts] = useState(false);
-  const drafts = showDrafts ? readProfessorDrafts(courseId) : [];
   const [showErrors, setShowErrors] = useState(false);
   const registering = !editingAssignment && !problemKey;
   const [courses, setCourses] = useState<Course[]>([]);
@@ -317,8 +304,8 @@ function ProblemEditorForm({
     if (step === 0 && !validateProblem()) return;
     setStep(step + 1);
   };
-  const saveLocal = () => {
-    if (saved) return;
+  const saveChanges = () => {
+    if (saved || !entry) return;
     if (!validateProblem()) {
       if (step !== 0) setStep(0);
       return;
@@ -326,7 +313,7 @@ function ProblemEditorForm({
     try {
       saveProblem(
         {
-          sampleId: original?.sampleId,
+          sampleId: entry.problem.sampleId,
           classId: linkedCourseId ?? undefined,
           title: title.trim(),
           description,
@@ -334,7 +321,7 @@ function ProblemEditorForm({
           outputFormat,
           timeLimit,
           memoryLimit,
-          deadline: original?.deadline ?? "",
+          deadline: entry.problem.deadline,
           resubmission,
           trackLeave,
           testCases,
@@ -342,24 +329,21 @@ function ProblemEditorForm({
           publicTestCode,
           hiddenTestCode,
           inspectionPolicy,
-          status: original?.status ?? "DRAFT",
-          publishAt: original?.publishAt,
+          status: entry.problem.status,
+          publishAt: entry.problem.publishAt,
         },
-        entry?.index,
+        entry.index,
       );
     } catch {
       toast("error", "문제를 저장하지 못했어요. 브라우저 저장 공간을 확인해주세요.");
       return;
     }
     setSaved(true);
-    toast(
-      "success",
-      editingAssignment ? "변경사항을 저장했어요." : "문제를 초안으로 저장했어요.",
-    );
+    toast("success", "변경사항을 저장했어요.");
     window.setTimeout(() => navigate(returnPath), 900);
   };
 
-  if ((problemKey || draftKey) && !original) {
+  if (problemKey && !original) {
     return (
       <ProfessorLayout>
         <Card>
@@ -368,15 +352,9 @@ function ProblemEditorForm({
             action={
               <Button
                 variant="secondary"
-                onClick={() =>
-                  navigate(
-                    draftKey
-                      ? `${ROUTES.professorProblemNew}${courseId ? `?course=${encodeURIComponent(courseId)}` : ""}`
-                      : ROUTES.professorProblems,
-                  )
-                }
+                onClick={() => navigate(ROUTES.professorProblems)}
               >
-                {draftKey ? "문제 등록으로 돌아가기" : "문제 목록으로 돌아가기"}
+                문제 목록으로 돌아가기
               </Button>
             }
           />
@@ -413,16 +391,6 @@ function ProblemEditorForm({
               >
                 수업으로 돌아가기
               </Button>
-            )}
-            {!editingAssignment && (
-              <>
-                <Button variant="secondary" disabled={saved} onClick={() => setShowDrafts(true)}>
-                  초안 불러오기
-                </Button>
-                <Button variant="secondary" disabled={saved} onClick={saveLocal}>
-                  초안 저장
-                </Button>
-              </>
             )}
           </>
         }
@@ -763,7 +731,7 @@ function ProblemEditorForm({
           </Button>
         )}
         {editingAssignment ? (
-          <Button disabled={saved} onClick={saveLocal}>
+          <Button disabled={saved} onClick={saveChanges}>
             변경사항 저장
           </Button>
         ) : (
@@ -786,29 +754,6 @@ function ProblemEditorForm({
           if (!submittingRef.current) setPendingRegistration(undefined);
         }}
       />
-      <Modal open={showDrafts} onClose={() => setShowDrafts(false)} title="초안 불러오기">
-        {drafts.length ? (
-          <ul className="m-0 grid list-none gap-2 p-0">
-            {drafts.map((draft) => (
-              <li key={draft.editKey}>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    const params = new URLSearchParams({ draft: draft.editKey });
-                    if (courseId) params.set("course", courseId);
-                    setShowDrafts(false);
-                    navigate(`${ROUTES.professorProblemNew}?${params}`);
-                  }}
-                >
-                  {draft.title}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState title="저장된 초안이 없어요" />
-        )}
-      </Modal>
     </ProfessorLayout>
   );
 }
