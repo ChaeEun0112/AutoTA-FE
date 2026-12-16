@@ -53,7 +53,7 @@ VITE_API_BASE_URL=http://localhost:8080
 - 모든 요청은 이 주소의 `/api/v1` 아래로 보냅니다.
 - `.env`, `.env.local`은 커밋하지 않습니다. (`.gitignore`에 등록되어 있습니다.) 값을 바꾼 뒤에는 `npm run dev`를 다시 실행합니다.
 - 개발 서버(dev)에 연결할 때의 주소는 BE 담당에게 받아 `.env.local`에 적습니다.
-- 서버가 `http://localhost:5173`을 CORS로 허용해야 합니다. dev 서버는 `localhost:3000`, `localhost:5173`만 허용하므로 서버 연동 확인은 로컬에서 `npm run dev`로 띄운 화면으로 합니다.
+- 서버가 화면 주소를 CORS로 허용해야 합니다. 서버(`develop`)는 `http://localhost:3000`, `http://localhost:5173`과 배포 화면 `https://autota-one.vercel.app`만 허용하므로, 로컬에서 확인할 때는 `npm run dev`로 띄운 화면(`localhost:5173`)을 씁니다. Vercel 미리보기 주소는 허용되지 않습니다.
 - 테스트 계정, 참여 코드 같은 값은 코드나 문서에 적지 않고 BE 담당에게 따로 받습니다.
 
 ## 화면 주소
