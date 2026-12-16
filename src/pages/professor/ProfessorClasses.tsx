@@ -234,7 +234,7 @@ export function ProfessorClasses() {
           initialProblemId={requestedProblemId ? Number(requestedProblemId) : undefined}
           problems={apiAssignments.find((item) => item.id === detailAssignment?.id)?.problems}
           problemRegistrationPath={
-            detailAssignment && apiAssignments.some((item) => item.id === detailAssignment.id)
+            detailAssignment && detailAssignment.status !== "CLOSED" && apiAssignments.some((item) => item.id === detailAssignment.id)
               ? `${ROUTES.professorProblemNew}?${new URLSearchParams({
                   course: current.id,
                   assignmentId: String(detailAssignment.id),

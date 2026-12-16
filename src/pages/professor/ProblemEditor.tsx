@@ -23,7 +23,10 @@ import {
   ASSIGNMENT_POLICY_OPTIONS,
   formatAssignmentDeadline,
   formatAssignmentPolicy,
+  isAssignmentClosed,
   readEditableProblem,
+  toProfessorAssignment,
+  useAssignmentClock,
 } from "./professorAssignments";
 import { InspectionPolicyEditor } from "./InspectionPolicyEditor";
 import { saveProblem, type TestCase } from "./savedProblems";
@@ -115,7 +118,7 @@ function ProblemEditorForm({
     }
   });
   const original = entry?.problem;
-  const editingAssignment = Boolean(original && original.status !== "DRAFT");
+  const editingAssignment = Boolean(original);
   const linkedCourseId = original ? original.classId : courseId;
   const returnPath =
     !editingAssignment && linkedCourseId
@@ -212,11 +215,19 @@ function ProblemEditorForm({
     return () => controller.abort();
   }, [registering, courses, targetCourse]);
 
+  const now = useAssignmentClock(assignments.map((item) => toProfessorAssignment(targetCourse, item)));
   const selectedAssignment = assignments.find((item) => String(item.id) === targetAssignment);
+  const registrationClosed = isAssignmentClosed(selectedAssignment?.dueAt, now);
+  const closedAssignmentMessage = "마감된 과제에는 문제를 등록할 수 없어요.";
   const prepareRegistration = () => {
     setRegistrationError("");
     if (!selectedAssignment) {
       setRegistrationError("문제를 등록할 과제를 선택해주세요.");
+      setStep(0);
+      return;
+    }
+    if (isAssignmentClosed(selectedAssignment.dueAt, Date.now())) {
+      setRegistrationError(closedAssignmentMessage);
       setStep(0);
       return;
     }
@@ -251,6 +262,12 @@ function ProblemEditorForm({
 
   const submitRegistration = async () => {
     if (!selectedAssignment || !pendingRegistration || submittingRef.current) return;
+    if (isAssignmentClosed(selectedAssignment.dueAt, Date.now())) {
+      setPendingRegistration(undefined);
+      setRegistrationError(closedAssignmentMessage);
+      setStep(0);
+      return;
+    }
     submittingRef.current = true;
     setSubmitting(true);
     try {
@@ -396,7 +413,9 @@ function ProblemEditorForm({
         }
       />
 
-      {registrationError && <ErrorMessage>{registrationError}</ErrorMessage>}
+      {(registrationError || registrationClosed) && (
+        <ErrorMessage>{registrationError || closedAssignmentMessage}</ErrorMessage>
+      )}
 
       <ProgressStepper
         steps={STEPS}
@@ -425,6 +444,8 @@ function ProblemEditorForm({
                       setTargetAssignment("");
                       setAssignments([]);
                       setAssignmentsError("");
+                      setPendingRegistration(undefined);
+                      setRegistrationError("");
                     }}
                   />
                   <Select
@@ -432,15 +453,21 @@ function ProblemEditorForm({
                     value={targetAssignment}
                     options={[
                       { value: "", label: "과제를 선택해주세요" },
-                      ...assignments.map((item) => ({ value: String(item.id), label: item.title })),
+                      ...assignments
+                        .filter((item) => !isAssignmentClosed(item.dueAt, now))
+                        .map((item) => ({ value: String(item.id), label: item.title })),
                     ]}
                     error={assignmentsError || undefined}
                     help={
                       selectedAssignment
-                        ? `과제 마감일 ${formatAssignmentDeadline(selectedAssignment.dueAt, Date.now())}`
+                        ? `과제 마감일 ${formatAssignmentDeadline(selectedAssignment.dueAt, now)}`
                         : "선택한 과제에 문제를 등록합니다."
                     }
-                    onChange={setTargetAssignment}
+                    onChange={(value) => {
+                      setTargetAssignment(value);
+                      setPendingRegistration(undefined);
+                      setRegistrationError("");
+                    }}
                   />
                 </div>
               )}
@@ -735,7 +762,7 @@ function ProblemEditorForm({
             변경사항 저장
           </Button>
         ) : (
-          step === STEPS.length - 1 && (
+          step === STEPS.length - 1 && !registrationClosed && (
             <Button disabled={saved} onClick={prepareRegistration}>
               문제 등록
             </Button>
@@ -743,7 +770,7 @@ function ProblemEditorForm({
         )}
       </div>
       <ConfirmModal
-        open={Boolean(pendingRegistration)}
+        open={Boolean(pendingRegistration) && (!registrationClosed || submitting)}
         role="dialog"
         title="문제를 등록할까요?"
         description="문제는 선택한 과제에 추가되며 과제의 공개 일정과 마감을 따릅니다."

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AssignmentPolicies, CourseAssignment } from "../../api/professorCourseAssignmentsApi";
+import { parseAssignmentDueAt, type AssignmentPolicies, type CourseAssignment } from "../../api/professorCourseAssignmentsApi";
 import { readSavedProblems, type ProblemStatus, type SavedProblem } from "./savedProblems";
 
 export type Assignment = {
@@ -38,8 +38,12 @@ export const ASSIGNMENT_STATUS_LABEL = {
 
 export type AssignmentState = keyof typeof ASSIGNMENT_STATUS_LABEL;
 
+export function isAssignmentClosed(deadline: string | undefined, now: number) {
+  return deadline !== undefined && parseAssignmentDueAt(deadline) <= now;
+}
+
 export function formatAssignmentDeadline(deadline: string | undefined, now: number) {
-  const timestamp = Date.parse(deadline ?? "");
+  const timestamp = parseAssignmentDueAt(deadline ?? "");
   if (!Number.isFinite(timestamp)) return "마감일 미설정";
   const date = new Intl.DateTimeFormat("ko-KR", {
     month: "long",
@@ -125,7 +129,7 @@ export function getAssignmentStatus(assignment: Assignment, now: number): Assign
   const publishAt = Date.parse(assignment.publishAt ?? "");
   if (assignment.status === "DRAFT" || (assignment.status === "SCHEDULED" && !(publishAt <= now)))
     return "SCHEDULED";
-  return Date.parse(assignment.deadline ?? "") <= now ? "CLOSED" : "PUBLISHED";
+  return isAssignmentClosed(assignment.deadline, now) ? "CLOSED" : "PUBLISHED";
 }
 
 export function useAssignmentClock(assignments: Assignment[]) {
@@ -138,7 +142,7 @@ export function useAssignmentClock(assignments: Assignment[]) {
         : assignment.status === "SCHEDULED" && status === "SCHEDULED"
           ? assignment.publishAt
           : undefined;
-    const time = Date.parse(date ?? "");
+    const time = status === "PUBLISHED" ? parseAssignmentDueAt(date ?? "") : Date.parse(date ?? "");
     return time > now ? Math.min(next, time) : next;
   }, Infinity);
 
