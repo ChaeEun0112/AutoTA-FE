@@ -174,7 +174,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 ## 교수 화면 동작
 
 - **수업·과제 등록**: 수업 관리에서 수업을 만들면 학생 참여 코드가 생깁니다. 과제 등록은 제목·마감과 함께 응시 제한(전체 화면 필수, 붙여넣기 차단, 과정 기록 수집)을 정해 저장하며, 저장한 값이 학생 화면의 응시 제한으로 이어집니다.
-- **문제 만들기**: 과제에 문제를 등록합니다. 채점 방식은 입출력 비교(STDIO)와 테스트 파일(PYTEST) 중에서 고르고, 시간·메모리 제한은 `resourcePolicy.ts` 범위 안에서 정합니다. PYTEST는 서버의 채점 기능이 머지되어야 실제로 채점됩니다. 사용 가능한 패키지는 `GET /judge-packages`로 보여 줍니다. 학습 범위 검사 정책(`InspectionPolicyEditor`)은 아직 서버로 보내지 않고 브라우저에 저장합니다.
+- **문제 만들기**: 과제에 문제를 등록합니다. 채점 방식은 입출력 비교(STDIO)와 테스트 파일(PYTEST) 중에서 고르고, 시간·메모리 제한은 `resourcePolicy.ts` 범위 안에서 정합니다. PYTEST를 고르면 공개·비공개 테스트 코드(`publicTestCode`, `hiddenTestCode`)를 직접 입력해 보냅니다. 서버의 pytest 채점은 `develop`에 머지되었고, 개발 서버 반영 여부는 BE 담당에게 확인합니다. PYTEST 문제는 서버가 제출 전 코드 실행을 지원하지 않아(`RUN-003`) 학생 화면에서 "코드 실행"을 누르면 안내 문구가 나옵니다. 사용 가능한 패키지는 `GET /judge-packages`로 보여 줍니다. 학습 범위 검사 정책(`InspectionPolicyEditor`)은 아직 서버로 보내지 않고 브라우저에 저장합니다.
 - **채점 검토**: 수업·과제·문제를 고르면 학생별 제출 목록이 나오고, 제출 상세에서 코드, 케이스별 결과, 과정 기록, 의심 라벨, 이탈 요약을 확인합니다. 점수 조정은 점수(0~100, 소수 둘째 자리까지)와 사유(500자 이하)를 입력해 저장합니다.
 - **점수 공개**: 과제 단위로 즉시 공개하거나 시각을 정해 예약합니다. 공개 전에는 학생 화면에 "공개 전"으로 보입니다.
 
@@ -218,7 +218,7 @@ import { Button, Card, ScoreDisplay } from "../components";
 | 수업 생성        | `POST /professor/courses`                             | 연동 완료 (dev 서버 확인) |
 | 수업의 과제 목록 | `GET /courses/{courseId}/assignments`                 | 연동 완료 (dev 서버 확인) |
 | 과제 생성        | `POST /professor/courses/{courseId}/assignments`      | 연동 완료 (dev 서버 확인) |
-| 문제 등록        | `POST /professor/assignments/{assignmentId}/problems` | 연동 완료 (dev 서버 확인) |
+| 문제 등록        | `POST /professor/assignments/{assignmentId}/problems` | 연동 완료 (입출력 비교는 dev 서버 확인, pytest는 `develop` 머지 후 dev 확인 전) |
 | 문제 상세 조회   | `GET /professor/problems/{problemId}`                 | 연동 완료 (dev 서버 확인) |
 | 제출 목록        | `GET /professor/problems/{problemId}/submissions`     | 연동 완료 (dev 서버 확인)     |
 | 제출 상세        | `GET /professor/submissions/{submissionId}`           | 연동 완료 (dev 서버 확인)     |
