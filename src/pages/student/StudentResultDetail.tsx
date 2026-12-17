@@ -260,11 +260,13 @@ function ResultView({
 
 /** 통과한 케이스 수. 마감 전에는 비공개 케이스를 개수로만 받는다 */
 function countPassed(d: SubmissionDetailData) {
+  // 마감 전(hiddenTotal 있음)에는 비공개 케이스를 개수로만 세고, 응답에 섞여 와도 목록으로는 세지 않는다
+  const cases =
+    d.hiddenTotal !== null ? d.testcases.filter((c) => c.isPublic) : d.testcases;
   return {
     passed:
-      d.testcases.filter((c) => c.verdict === "AC").length +
-      (d.hiddenPassed ?? 0),
-    total: d.testcases.length + (d.hiddenTotal ?? 0),
+      cases.filter((c) => c.verdict === "AC").length + (d.hiddenPassed ?? 0),
+    total: cases.length + (d.hiddenTotal ?? 0),
   };
 }
 
@@ -399,14 +401,15 @@ function Testcases({ detail }: { detail: SubmissionDetailData }) {
             />
           )}
 
-          {hiddenCases.length > 0 && (
+          {/* 마감 전(hasHiddenCount)에는 응답에 비공개 케이스가 들어 있어도 목록으로 그리지 않는다 */}
+          {!hasHiddenCount && hiddenCases.length > 0 && (
             <CaseGroup
               name="비공개 케이스"
               cases={hiddenCases}
               pytest={pytest}
               open={open}
               // 마감 후에는 서버가 비공개 케이스의 입출력도 내려 준다 (마감 전에는 개수만)
-              reveal={!hasHiddenCount}
+              reveal
               onToggle={(no) => setOpen(open === no ? null : no)}
             />
           )}
